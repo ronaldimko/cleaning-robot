@@ -6,8 +6,6 @@
 
 namespace {
 constexpr uint8_t CHANNEL_COUNT = 4;
-constexpr uint32_t MIN_VALID_PULSE_US = 800;
-constexpr uint32_t MAX_VALID_PULSE_US = 2200;
 
 struct CaptureState {
     volatile uint32_t riseTimeUs = 0;
@@ -72,7 +70,7 @@ RadioChannelReading makeReading(uint16_t pulseUs,
     result.pulseUs = pulseUs;
 
     const bool fresh = ageUs <= (Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL);
-    const bool plausibleWidth = pulseUs >= MIN_VALID_PULSE_US && pulseUs <= MAX_VALID_PULSE_US;
+    const bool plausibleWidth = pulseUs >= Config::RADIO_MIN_VALID_PULSE_US && pulseUs <= Config::RADIO_MAX_VALID_PULSE_US;
     result.valid = fresh && plausibleWidth;
     return result;
 }
