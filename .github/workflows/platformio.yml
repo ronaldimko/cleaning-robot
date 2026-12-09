@@ -1,0 +1,22 @@
+name: PlatformIO build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Получение исходного кода
+        uses: actions/checkout@v4
+      - name: Установка Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Установка PlatformIO
+        run: python -m pip install --upgrade platformio
+      - name: Сборка прошивки ESP32
+        run: pio run
