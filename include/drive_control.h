@@ -3,9 +3,13 @@
 #include <stdint.h>
 
 struct DriveCommand {
-    float left = 0.0f;
-    float right = 0.0f;
-    bool valid = false;
+    float left;
+    float right;
+    bool valid;
+
+    DriveCommand() : left(0.0f), right(0.0f), valid(false) {}
+    DriveCommand(float leftValue, float rightValue, bool isValid)
+        : left(leftValue), right(rightValue), valid(isValid) {}
 };
 
 class DriveMixer {
