@@ -1,6 +1,7 @@
 #include "radio_calibration.h"
 
 #include <Preferences.h>
+#include <math.h>
 #include "config.h"
 
 namespace {
@@ -209,7 +210,7 @@ bool RadioCalibration::finishRangeCapture() {
 
 bool RadioCalibration::setDeadband(uint8_t channelIndex, float deadband) {
     if (channelIndex >= CHANNEL_COUNT ||
-        deadband < MIN_DEADBAND || deadband > MAX_DEADBAND) {
+        !isfinite(deadband) || deadband < MIN_DEADBAND || deadband > MAX_DEADBAND) {
         return false;
     }
 
