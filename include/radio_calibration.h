@@ -2,12 +2,13 @@
 
 #include <Arduino.h>
 #include "radio_input.h"
+#include "config.h"
 
 struct AxisCalibration {
     uint16_t minUs = 1000;
     uint16_t centerUs = 1500;
     uint16_t maxUs = 2000;
-    float deadband = 0.04f;
+    float deadband = Config::RADIO_DEFAULT_DEADBAND;
     bool inverted = false;
 };
 
