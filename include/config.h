@@ -12,6 +12,9 @@ constexpr uint8_t DAC_BRUSH_ADDRESS = 0x60;
 constexpr uint16_t RADIO_MIN_VALID_PULSE_US = 800;
 constexpr uint16_t RADIO_MAX_VALID_PULSE_US = 2200;
 constexpr uint32_t RADIO_SIGNAL_TIMEOUT_MS = 100; // Approximately 7 receiver frames at 14 ms.
+constexpr uint32_t RADIO_CENTER_CAPTURE_MS = 2000;
+constexpr uint16_t RADIO_CENTER_MAX_JITTER_US = 80;
+constexpr float RADIO_DEFAULT_DEADBAND = 0.04f;
 
 // Power-stage outputs intentionally remain disabled until hardware interfaces are confirmed.
 constexpr bool DRIVE_OUTPUTS_ENABLED = false;
