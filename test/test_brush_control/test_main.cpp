@@ -75,6 +75,21 @@ void test_reversal_can_be_cancelled_before_relay_switch() {
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.5f, cmd.speed);
 }
 
+void test_neutral_cancels_pending_reversal() {
+    BrushController brush(10.0f, 200, 50);
+    brush.update(0.0f, 0, true);
+    brush.update(0.8f, 100, true);
+
+    BrushCommand cmd = brush.update(-0.5f, 200, true);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::STOP_DWELL), static_cast<int>(cmd.state));
+    TEST_ASSERT_FALSE(cmd.reverse);
+
+    cmd = brush.update(0.0f, 250, true);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::IDLE), static_cast<int>(cmd.state));
+    TEST_ASSERT_FALSE(cmd.reverse);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+}
+
 void test_invalid_input_resets_speed_and_marks_command_invalid() {
     BrushController brush(10.0f, 200, 50);
     brush.update(0.0f, 0, true);
@@ -118,6 +133,7 @@ int main(int, char**) {
     RUN_TEST(test_negative_channel_requests_reverse_and_speed_magnitude);
     RUN_TEST(test_reversal_ramps_to_zero_before_direction_change);
     RUN_TEST(test_reversal_can_be_cancelled_before_relay_switch);
+    RUN_TEST(test_neutral_cancels_pending_reversal);
     RUN_TEST(test_invalid_input_resets_speed_and_marks_command_invalid);
     RUN_TEST(test_non_finite_and_out_of_range_inputs_are_rejected);
     RUN_TEST(test_speed_is_ramped);
