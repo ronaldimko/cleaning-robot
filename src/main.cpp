@@ -6,11 +6,16 @@
 #include "radio_input.h"
 #include "radio_calibration.h"
 #include "drive_control.h"
+#include "brush_control.h"
 
 namespace {
 RadioInput radioInput;
 RadioCalibration radioCalibration;
 DriveController driveController(Config::DRIVE_SLEW_PER_SECOND);
+BrushController brushController(Config::BRUSH_SLEW_PER_SECOND,
+                                Config::BRUSH_REVERSE_STOP_DWELL_MS,
+                                Config::BRUSH_REVERSE_CONTACT_SETTLE_MS,
+                                Config::BRUSH_ACTIVATION_THRESHOLD);
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 char commandBuffer[96];
@@ -338,6 +343,10 @@ void loop() {
     const DriveCommand drive = driveController.update(
         throttle.value, steering.value, millis(), driveInputsValid);
 
+    const CalibratedChannel brushInput = radioCalibration.normalize(2, snapshot.ch3);
+    const BrushCommand brush = brushController.update(
+        brushInput.value, millis(), brushInput.valid && snapshot.ch3.valid);
+
     const uint32_t nowMs = millis();
     if (nowMs - lastDiagnosticMs >= 250) {
         lastDiagnosticMs = nowMs;
@@ -359,6 +368,24 @@ void loop() {
             Serial.println(drive.right, 3);
         } else {
             Serial.println("BLOCKED (CH1/CH2 invalid or not calibrated)");
+        }
+
+        Serial.print("BRUSH ");
+        if (brush.valid) {
+            Serial.print("DAC_CMD=");
+            Serial.print(brush.speed, 3);
+            Serial.print(" SSR3_REVERSE_REQUEST=");
+            Serial.print(brush.reverse ? "ON" : "OFF");
+            Serial.print(" STATE=");
+            switch (brush.state) {
+                case BrushState::IDLE: Serial.println("IDLE"); break;
+                case BrushState::RUNNING: Serial.println("RUNNING"); break;
+                case BrushState::RAMPING_DOWN_FOR_REVERSAL: Serial.println("RAMP_DOWN"); break;
+                case BrushState::STOP_DWELL: Serial.println("STOP_DWELL"); break;
+                case BrushState::CONTACT_SETTLE: Serial.println("CONTACT_SETTLE"); break;
+            }
+        } else {
+            Serial.println("BLOCKED (CH3 invalid or not calibrated)");
         }
     }
 
