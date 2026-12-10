@@ -16,6 +16,10 @@ constexpr uint32_t RADIO_CENTER_CAPTURE_MS = 2000;
 constexpr uint16_t RADIO_CENTER_MAX_JITTER_US = 80;
 constexpr float RADIO_DEFAULT_DEADBAND = 0.04f;
 
+// Предварительная скорость изменения нормализованной команды гусениц.
+// Значение подлежит настройке после испытаний с конкретными контроллерами.
+constexpr float DRIVE_SLEW_PER_SECOND = 0.8f;
+
 // Power-stage outputs intentionally remain disabled until hardware interfaces are confirmed.
 constexpr bool DRIVE_OUTPUTS_ENABLED = false;
 constexpr bool ACTUATOR_OUTPUTS_ENABLED = false;
