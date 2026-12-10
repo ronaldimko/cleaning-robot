@@ -130,6 +130,7 @@ bool captureNeutralCenters() {
     }
 
     driveController.reset();
+    brushController.reset();
     Serial.println("Нейтраль записана:");
     for (uint8_t i = 0; i < 4; ++i) {
         Serial.print("CH");
@@ -216,6 +217,7 @@ void handleCommand(const char* rawCommand) {
             return;
         }
         driveController.reset();
+    brushController.reset();
         lastRangeNoticeMs = millis();
         Serial.println("Сбор диапазонов начат. Медленно переместите CH1-CH4 до обоих крайних положений.");
         Serial.println("Когда все четыре канала прошли полный ход, отправьте: cal range stop");
@@ -225,6 +227,7 @@ void handleCommand(const char* rawCommand) {
     if (command == "cal range stop") {
         if (radioCalibration.finishRangeCapture()) {
             driveController.reset();
+    brushController.reset();
             Serial.println("Диапазоны проверены. Выполните cal status, затем cal save.");
         } else {
             Serial.println("ОШИБКА: диапазон одного или нескольких каналов недостаточен либо нейтраль не находится между крайними значениями.");
@@ -245,6 +248,7 @@ void handleCommand(const char* rawCommand) {
     if (command == "cal reset") {
         radioCalibration.reset();
         driveController.reset();
+    brushController.reset();
         Serial.println("Калибровка удалена из NVS. До повторной настройки каналы имеют статус UNCAL.");
         return;
     }
@@ -257,6 +261,7 @@ void handleCommand(const char* rawCommand) {
             Serial.println("Неверные параметры. Допустимо: cal deadband 1 0.04 (мёртвая зона 0.00–0.20).");
         } else {
             driveController.reset();
+    brushController.reset();
             Serial.println("Мёртвая зона изменена. Для сохранения выполните cal save.");
         }
         return;
@@ -271,10 +276,12 @@ void handleCommand(const char* rawCommand) {
             if (state == "on" || state == "1") {
                 radioCalibration.setInverted(static_cast<uint8_t>(channelNumber - 1), true);
                 driveController.reset();
+    brushController.reset();
                 Serial.println("Инверсия включена. Для сохранения выполните cal save.");
             } else if (state == "off" || state == "0") {
                 radioCalibration.setInverted(static_cast<uint8_t>(channelNumber - 1), false);
                 driveController.reset();
+    brushController.reset();
                 Serial.println("Инверсия выключена. Для сохранения выполните cal save.");
             } else {
                 Serial.println("Укажите on или off.");
