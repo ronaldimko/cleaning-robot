@@ -55,6 +55,14 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
 
     result.neutral = allNeutral(ch1, ch2, ch3, ch4);
 
+    // Once armed, normal stick movement is permitted. Only an invalid input
+    // above disarms the system; recovery still requires a fresh neutral hold.
+    if (state_ == RadioSafetyState::ARMED) {
+        result.state = state_;
+        result.armed = true;
+        return result;
+    }
+
     if (!result.neutral) {
         neutralTimerActive_ = false;
         if (state_ != RadioSafetyState::SIGNAL_LOST) {
