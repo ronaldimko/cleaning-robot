@@ -1,5 +1,6 @@
 #include <unity.h>
 #include "drive_control.h"
+#include "../../src/drive_control.cpp"
 
 #include <math.h>
 
