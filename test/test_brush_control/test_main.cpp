@@ -1,0 +1,122 @@
+#include <unity.h>
+#include "brush_control.h"
+#include "../../src/brush_control.cpp"
+
+#include <math.h>
+
+void test_neutral_stops_brush() {
+    BrushController brush(10.0f, 200, 50);
+    BrushCommand cmd = brush.update(0.0f, 0, true);
+    TEST_ASSERT_TRUE(cmd.valid);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+    TEST_ASSERT_FALSE(cmd.reverse);
+}
+
+void test_positive_channel_requests_forward_speed() {
+    BrushController brush(10.0f, 200, 50);
+    brush.update(0.0f, 0, true);
+    BrushCommand cmd = brush.update(0.6f, 100, true);
+    TEST_ASSERT_TRUE(cmd.valid);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.6f, cmd.speed);
+    TEST_ASSERT_FALSE(cmd.reverse);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::RUNNING), static_cast<int>(cmd.state));
+}
+
+void test_negative_channel_requests_reverse_and_speed_magnitude() {
+    BrushController brush(10.0f, 200, 50);
+    brush.update(0.0f, 0, true);
+    BrushCommand cmd = brush.update(-0.7f, 100, true);
+    TEST_ASSERT_TRUE(cmd.valid);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.7f, cmd.speed);
+    TEST_ASSERT_TRUE(cmd.reverse);
+}
+
+void test_reversal_ramps_to_zero_before_direction_change() {
+    BrushController brush(10.0f, 200, 50);
+    brush.update(0.0f, 0, true);
+    brush.update(0.8f, 100, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.8f, brush.getSpeed());
+
+    BrushCommand cmd = brush.update(-0.5f, 200, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+    TEST_ASSERT_FALSE(cmd.reverse);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::STOP_DWELL), static_cast<int>(cmd.state));
+
+    cmd = brush.update(-0.5f, 399, true);
+    TEST_ASSERT_FALSE(cmd.reverse);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::STOP_DWELL), static_cast<int>(cmd.state));
+
+    cmd = brush.update(-0.5f, 400, true);
+    TEST_ASSERT_TRUE(cmd.reverse);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::CONTACT_SETTLE), static_cast<int>(cmd.state));
+
+    cmd = brush.update(-0.5f, 450, true);
+    TEST_ASSERT_TRUE(cmd.reverse);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+
+    cmd = brush.update(-0.5f, 550, true);
+    TEST_ASSERT_TRUE(cmd.reverse);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.5f, cmd.speed);
+}
+
+void test_reversal_can_be_cancelled_before_relay_switch() {
+    BrushController brush(10.0f, 200, 50);
+    brush.update(0.0f, 0, true);
+    brush.update(0.8f, 100, true);
+    brush.update(-0.5f, 200, true);
+    BrushCommand cmd = brush.update(0.5f, 250, true);
+    TEST_ASSERT_FALSE(cmd.reverse);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::RUNNING), static_cast<int>(cmd.state));
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.5f, cmd.speed);
+}
+
+void test_invalid_input_resets_speed_and_marks_command_invalid() {
+    BrushController brush(10.0f, 200, 50);
+    brush.update(0.0f, 0, true);
+    brush.update(0.8f, 100, true);
+    BrushCommand cmd = brush.update(0.5f, 200, false);
+    TEST_ASSERT_FALSE(cmd.valid);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+}
+
+void test_non_finite_and_out_of_range_inputs_are_rejected() {
+    BrushController brush;
+    BrushCommand cmd = brush.update(NAN, 100, true);
+    TEST_ASSERT_FALSE(cmd.valid);
+    cmd = brush.update(1.2f, 200, true);
+    TEST_ASSERT_FALSE(cmd.valid);
+}
+
+void test_speed_is_ramped() {
+    BrushController brush(1.0f, 200, 50);
+    brush.update(0.0f, 0, true);
+    BrushCommand cmd = brush.update(1.0f, 100, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.1f, cmd.speed);
+    cmd = brush.update(1.0f, 200, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.2f, cmd.speed);
+}
+
+void test_brush_reverse_request_requires_neutral_deadband() {
+    BrushController brush(10.0f, 200, 50, 0.05f);
+    BrushCommand cmd = brush.update(0.04f, 0, true);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+    TEST_ASSERT_FALSE(cmd.reverse);
+}
+
+void setUp() {}
+void tearDown() {}
+
+int main(int, char**) {
+    UNITY_BEGIN();
+    RUN_TEST(test_neutral_stops_brush);
+    RUN_TEST(test_positive_channel_requests_forward_speed);
+    RUN_TEST(test_negative_channel_requests_reverse_and_speed_magnitude);
+    RUN_TEST(test_reversal_ramps_to_zero_before_direction_change);
+    RUN_TEST(test_reversal_can_be_cancelled_before_relay_switch);
+    RUN_TEST(test_invalid_input_resets_speed_and_marks_command_invalid);
+    RUN_TEST(test_non_finite_and_out_of_range_inputs_are_rejected);
+    RUN_TEST(test_speed_is_ramped);
+    RUN_TEST(test_brush_reverse_request_requires_neutral_deadband);
+    return UNITY_END();
+}
