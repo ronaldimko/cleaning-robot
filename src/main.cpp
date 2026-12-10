@@ -1,15 +1,22 @@
 #include <Arduino.h>
+#include <stdio.h>
+
 #include "pins.h"
 #include "config.h"
 #include "radio_input.h"
+#include "radio_calibration.h"
 
 namespace {
 RadioInput radioInput;
+RadioCalibration radioCalibration;
 uint32_t lastDiagnosticMs = 0;
+uint32_t lastRangeNoticeMs = 0;
+char commandBuffer[96];
+size_t commandLength = 0;
 
 void releasePowerStagePins() {
-    // Keep outputs high-impedance during the receiver-input development stage.
-    // The PCB/module hardware must provide external biasing to its verified safe state.
+    // Выходы силовой части остаются высокоомными на этапе настройки радиоканалов.
+    // Аппаратные цепи должны независимо обеспечивать безопасное состояние.
     pinMode(Pins::RELAY_LEFT_REVERSE, INPUT);
     pinMode(Pins::RELAY_RIGHT_REVERSE, INPUT);
     pinMode(Pins::RELAY_BRUSH_REVERSE, INPUT);
@@ -18,15 +25,22 @@ void releasePowerStagePins() {
     pinMode(Pins::ACTUATOR_ENABLE, INPUT);
 }
 
-void printChannel(const char* name, const RadioChannelReading& channel) {
+const RadioChannelReading& channelAt(const RadioSnapshot& snapshot, uint8_t index) {
+    switch (index) {
+        case 0: return snapshot.ch1;
+        case 1: return snapshot.ch2;
+        case 2: return snapshot.ch3;
+        default: return snapshot.ch4;
+    }
+}
+
+void printChannel(const char* name,
+                  uint8_t index,
+                  const RadioChannelReading& channel) {
     Serial.print(name);
     Serial.print('=');
-    if (channel.valid) {
-        Serial.print(channel.pulseUs);
-        Serial.print("us (");
-        Serial.print(channel.ageMs);
-        Serial.print("ms)");
-    } else {
+
+    if (!channel.valid) {
         Serial.print("INVALID");
         if (channel.pulseUs != 0) {
             Serial.print(" last=");
@@ -35,9 +49,252 @@ void printChannel(const char* name, const RadioChannelReading& channel) {
             Serial.print(channel.ageMs);
             Serial.print("ms");
         }
+        return;
+    }
+
+    Serial.print(channel.pulseUs);
+    Serial.print("us");
+
+    if (radioCalibration.isReady()) {
+        const CalibratedChannel calibrated = radioCalibration.normalize(index, channel);
+        Serial.print(" [");
+        if (calibrated.valid) {
+            Serial.print(calibrated.value, 3);
+        } else {
+            Serial.print("INVALID");
+        }
+        Serial.print(']');
+    } else {
+        Serial.print(" [UNCAL]");
     }
 }
+
+bool captureNeutralCenters() {
+    constexpr uint32_t CAPTURE_DURATION_MS = 2000;
+    constexpr uint32_t SAMPLE_INTERVAL_MS = 20;
+    constexpr uint16_t MAX_NEUTRAL_JITTER_US = 80;
+
+    uint32_t sums[4] = {0, 0, 0, 0};
+    uint16_t minimums[4] = {UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX};
+    uint16_t maximums[4] = {0, 0, 0, 0};
+    uint16_t samples = 0;
+
+    Serial.println("Калибровка нейтрали: не трогайте органы управления...");
+    const uint32_t startMs = millis();
+
+    while (millis() - startMs < CAPTURE_DURATION_MS) {
+        const RadioSnapshot snapshot = radioInput.read();
+        if (!snapshot.allChannelsValid) {
+            Serial.println("ОШИБКА: нет корректного PWM на всех четырёх каналах. Центр не записан.");
+            return false;
+        }
+
+        for (uint8_t i = 0; i < 4; ++i) {
+            const uint16_t value = channelAt(snapshot, i).pulseUs;
+            sums[i] += value;
+            if (value < minimums[i]) minimums[i] = value;
+            if (value > maximums[i]) maximums[i] = value;
+        }
+
+        ++samples;
+        delay(SAMPLE_INTERVAL_MS);
+    }
+
+    if (samples < 50) {
+        Serial.println("ОШИБКА: недостаточно измерений для определения нейтрали.");
+        return false;
+    }
+
+    uint16_t centers[4];
+    for (uint8_t i = 0; i < 4; ++i) {
+        const uint16_t jitter = maximums[i] - minimums[i];
+        if (jitter > MAX_NEUTRAL_JITTER_US) {
+            Serial.print("ОШИБКА: CH");
+            Serial.print(i + 1);
+            Serial.print(" нестабилен в нейтрали, разброс ");
+            Serial.print(jitter);
+            Serial.println(" мкс. Повторите при неподвижных органах управления.");
+            return false;
+        }
+        centers[i] = static_cast<uint16_t>((sums[i] + samples / 2U) / samples);
+    }
+
+    if (!radioCalibration.setCenters(centers)) {
+        Serial.println("ОШИБКА: измеренные значения нейтрали вне допустимого диапазона.");
+        return false;
+    }
+
+    Serial.println("Нейтраль записана:");
+    for (uint8_t i = 0; i < 4; ++i) {
+        Serial.print("CH");
+        Serial.print(i + 1);
+        Serial.print(" center=");
+        Serial.print(centers[i]);
+        Serial.println(" us");
+    }
+    Serial.println("Следующая команда: cal range start");
+    return true;
 }
+
+void printCalibrationStatus() {
+    Serial.println();
+    Serial.print("Калибровка: ");
+    Serial.println(radioCalibration.isReady() ? "ГОТОВА" : "НЕ ЗАВЕРШЕНА");
+
+    if (radioCalibration.isCapturingRange()) {
+        Serial.println("Сбор крайних значений: АКТИВЕН");
+    }
+
+    for (uint8_t i = 0; i < 4; ++i) {
+        const AxisCalibration& axis = radioCalibration.getAxis(i);
+        Serial.print("CH");
+        Serial.print(i + 1);
+        Serial.print(": min=");
+        Serial.print(axis.minUs);
+        Serial.print(" center=");
+        Serial.print(axis.centerUs);
+        Serial.print(" max=");
+        Serial.print(axis.maxUs);
+        Serial.print(" deadband=");
+        Serial.print(axis.deadband, 3);
+        Serial.print(" invert=");
+        Serial.println(axis.inverted ? "ON" : "OFF");
+    }
+    Serial.println();
+}
+
+void printHelp() {
+    Serial.println();
+    Serial.println("Команды калибровки:");
+    Serial.println("  help                         - показать команды");
+    Serial.println("  cal status                   - показать настройки");
+    Serial.println("  cal center                   - измерить нейтраль всех CH1-CH4 (2 секунды)");
+    Serial.println("  cal range start              - начать запись минимумов и максимумов");
+    Serial.println("  cal range stop               - завершить проверку диапазонов");
+    Serial.println("  cal deadband <1-4> <0.00-0.20> - задать мёртвую зону канала");
+    Serial.println("  cal invert <1-4> <on|off>    - инвертировать направление канала");
+    Serial.println("  cal save                     - сохранить калибровку в NVS");
+    Serial.println("  cal reset                    - удалить сохранённую калибровку");
+    Serial.println();
+    Serial.println("Порядок: cal center -> cal range start -> пройти полный ход каждого органа");
+    Serial.println("управления -> cal range stop -> cal status -> cal save.");
+    Serial.println("Во время cal range start двигайте каждый орган до обоих крайних положений.");
+    Serial.println();
+}
+
+void handleCommand(const char* rawCommand) {
+    String command(rawCommand);
+    command.trim();
+    command.toLowerCase();
+
+    if (command.length() == 0) return;
+
+    if (command == "help" || command == "cal help") {
+        printHelp();
+        return;
+    }
+
+    if (command == "cal status") {
+        printCalibrationStatus();
+        return;
+    }
+
+    if (command == "cal center") {
+        captureNeutralCenters();
+        return;
+    }
+
+    if (command == "cal range start") {
+        if (!radioCalibration.beginRangeCapture()) {
+            Serial.println("Сначала выполните cal center.");
+            return;
+        }
+        Serial.println("Сбор диапазонов начат. Медленно переместите CH1-CH4 до обоих крайних положений.");
+        Serial.println("Когда все четыре канала прошли полный ход, отправьте: cal range stop");
+        return;
+    }
+
+    if (command == "cal range stop") {
+        if (radioCalibration.finishRangeCapture()) {
+            Serial.println("Диапазоны проверены. Выполните cal status, затем cal save.");
+        } else {
+            Serial.println("ОШИБКА: диапазон одного или нескольких каналов недостаточен либо нейтраль не находится между крайними значениями.");
+            Serial.println("Повторите cal range start и пройдите полный ход каждого органа управления.");
+        }
+        return;
+    }
+
+    if (command == "cal save") {
+        if (radioCalibration.save()) {
+            Serial.println("Калибровка сохранена во внутреннюю память ESP32 (NVS).");
+        } else {
+            Serial.println("ОШИБКА: калибровка не готова или запись в NVS не удалась. Выполните cal status.");
+        }
+        return;
+    }
+
+    if (command == "cal reset") {
+        radioCalibration.reset();
+        Serial.println("Калибровка удалена из NVS. До повторной настройки каналы имеют статус UNCAL.");
+        return;
+    }
+
+    int channelNumber = 0;
+    float deadband = 0.0f;
+    if (sscanf(command.c_str(), "cal deadband %d %f", &channelNumber, &deadband) == 2) {
+        if (channelNumber < 1 || channelNumber > 4 ||
+            !radioCalibration.setDeadband(static_cast<uint8_t>(channelNumber - 1), deadband)) {
+            Serial.println("Неверные параметры. Допустимо: cal deadband 1 0.04 (мёртвая зона 0.00–0.20).");
+        } else {
+            Serial.println("Мёртвая зона изменена. Для сохранения выполните cal save.");
+        }
+        return;
+    }
+
+    char invertText[8] = {0};
+    if (sscanf(command.c_str(), "cal invert %d %7s", &channelNumber, invertText) == 2) {
+        if (channelNumber < 1 || channelNumber > 4) {
+            Serial.println("Номер канала должен быть от 1 до 4.");
+        } else {
+            String state(invertText);
+            if (state == "on" || state == "1") {
+                radioCalibration.setInverted(static_cast<uint8_t>(channelNumber - 1), true);
+                Serial.println("Инверсия включена. Для сохранения выполните cal save.");
+            } else if (state == "off" || state == "0") {
+                radioCalibration.setInverted(static_cast<uint8_t>(channelNumber - 1), false);
+                Serial.println("Инверсия выключена. Для сохранения выполните cal save.");
+            } else {
+                Serial.println("Укажите on или off.");
+            }
+        }
+        return;
+    }
+
+    Serial.println("Неизвестная команда. Введите help.");
+}
+
+void pollSerialCommands() {
+    while (Serial.available() > 0) {
+        const char ch = static_cast<char>(Serial.read());
+
+        if (ch == '\r') continue;
+
+        if (ch == '\n') {
+            commandBuffer[commandLength] = '\0';
+            handleCommand(commandBuffer);
+            commandLength = 0;
+            continue;
+        }
+
+        if (commandLength < sizeof(commandBuffer) - 1) {
+            commandBuffer[commandLength++] = ch;
+        } else {
+            commandLength = 0;
+            Serial.println("Команда слишком длинная. Введите help.");
+        }
+    }
+}
+} // namespace
 
 void setup() {
     releasePowerStagePins();
@@ -46,28 +303,45 @@ void setup() {
 
     radioInput.begin();
 
+    if (radioCalibration.load()) {
+        Serial.println("Сохранённая калибровка загружена из NVS.");
+    } else {
+        Serial.println("Калибровка не найдена. Каналы отображаются как UNCAL.");
+    }
+
     Serial.println();
-    Serial.println("Гусеничная платформа: диагностика PWM-входов MC8RE-V2");
+    Serial.println("Гусеничная платформа: калибровка радиоуправления MC8RE-V2");
     Serial.println("CH1 GPIO34 | CH2 GPIO35 | CH3 GPIO32 | CH4 GPIO33");
-    Serial.println("ВНИМАНИЕ: это проверка импульсов, не подтверждение RF-связи.");
+    Serial.println("Нормализованные значения доступны только после успешной калибровки.");
     Serial.println("Выходы приводов, реле и актуатора не активируются.");
+    printHelp();
 }
 
 void loop() {
+    pollSerialCommands();
+
+    const RadioSnapshot snapshot = radioInput.read();
+    radioCalibration.updateRangeCapture(snapshot);
+
     const uint32_t nowMs = millis();
     if (nowMs - lastDiagnosticMs >= 250) {
         lastDiagnosticMs = nowMs;
-        const RadioSnapshot snapshot = radioInput.read();
 
-        printChannel("CH1", snapshot.ch1);
+        printChannel("CH1", 0, snapshot.ch1);
         Serial.print(" | ");
-        printChannel("CH2", snapshot.ch2);
+        printChannel("CH2", 1, snapshot.ch2);
         Serial.print(" | ");
-        printChannel("CH3", snapshot.ch3);
+        printChannel("CH3", 2, snapshot.ch3);
         Serial.print(" | ");
-        printChannel("CH4", snapshot.ch4);
+        printChannel("CH4", 3, snapshot.ch4);
         Serial.print(" | all PWM valid: ");
         Serial.println(snapshot.allChannelsValid ? "YES" : "NO");
     }
+
+    if (radioCalibration.isCapturingRange() && nowMs - lastRangeNoticeMs >= 2000) {
+        lastRangeNoticeMs = nowMs;
+        Serial.println("Сбор диапазонов активен: продолжайте проходить полный ход всех каналов.");
+    }
+
     delay(1);
 }
