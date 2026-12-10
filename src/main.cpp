@@ -326,9 +326,9 @@ void handleCommand(const char* rawCommand) {
             Serial.println("Неверные параметры. Допустимо: cal deadband 1 0.04 (мёртвая зона 0.00–0.20).");
         } else {
             driveController.reset();
-    brushController.reset();
-        actuatorController.reset();
-        radioSafety.reset();
+            brushController.reset();
+            actuatorController.reset();
+            radioSafety.reset();
             Serial.println("Мёртвая зона изменена. Для сохранения выполните cal save.");
         }
         return;
@@ -343,9 +343,9 @@ void handleCommand(const char* rawCommand) {
             if (state == "on" || state == "1") {
                 radioCalibration.setInverted(static_cast<uint8_t>(channelNumber - 1), true);
                 driveController.reset();
-    brushController.reset();
-        actuatorController.reset();
-        radioSafety.reset();
+                brushController.reset();
+                actuatorController.reset();
+                radioSafety.reset();
                 Serial.println("Инверсия включена. Для сохранения выполните cal save.");
             } else if (state == "off" || state == "0") {
                 radioCalibration.setInverted(static_cast<uint8_t>(channelNumber - 1), false);
@@ -404,8 +404,10 @@ void setup() {
     Serial.println("Гусеничная платформа: калибровка радиоуправления MC8RE-V2");
     Serial.println("CH1 GPIO34 | CH2 GPIO35 | CH3 GPIO32 | CH4 GPIO33");
     Serial.println("Нормализованные значения доступны только после успешной калибровки.");
-    Serial.println("Выходы приводов, реле и актуатора не активируются.");
-    Serial.println("Этап 5: CH4 -> BTS7960 (только расчёт); концевики не настроены, движение заблокировано.");
+    Serial.println("Выходы приводов, реле, DAC и актуатора не активируются.");
+    Serial.println("Общая блокировка: калибровка + все CH1-CH4 валидны + нейтраль 1500 мс.");
+    Serial.println("CH4 -> расчёт BTS7960 заблокирован до проверки концевиков.");
+    Serial.println("Команда i2c scan ищет I2C-адреса, не записывая данные в DAC.");
     printHelp();
 }
 
