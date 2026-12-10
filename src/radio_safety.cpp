@@ -72,12 +72,6 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
         return result;
     }
 
-    if (state_ == RadioSafetyState::ARMED) {
-        result.state = state_;
-        result.armed = true;
-        return result;
-    }
-
     if (!neutralTimerActive_) {
         neutralTimerActive_ = true;
         neutralSinceMs_ = nowMs;
