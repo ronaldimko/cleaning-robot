@@ -138,8 +138,8 @@ bool captureNeutralCenters() {
 
     driveController.reset();
     brushController.reset();
-        actuatorController.reset();
-        radioSafety.reset();
+    actuatorController.reset();
+    radioSafety.reset();
     Serial.println("Нейтраль записана:");
     for (uint8_t i = 0; i < 4; ++i) {
         Serial.print("CH");
@@ -226,7 +226,7 @@ void handleCommand(const char* rawCommand) {
             return;
         }
         driveController.reset();
-    brushController.reset();
+        brushController.reset();
         actuatorController.reset();
         radioSafety.reset();
         lastRangeNoticeMs = millis();
@@ -238,9 +238,9 @@ void handleCommand(const char* rawCommand) {
     if (command == "cal range stop") {
         if (radioCalibration.finishRangeCapture()) {
             driveController.reset();
-    brushController.reset();
-        actuatorController.reset();
-        radioSafety.reset();
+            brushController.reset();
+            actuatorController.reset();
+            radioSafety.reset();
             Serial.println("Диапазоны проверены. Выполните cal status, затем cal save.");
         } else {
             Serial.println("ОШИБКА: диапазон одного или нескольких каналов недостаточен либо нейтраль не находится между крайними значениями.");
@@ -261,7 +261,7 @@ void handleCommand(const char* rawCommand) {
     if (command == "cal reset") {
         radioCalibration.reset();
         driveController.reset();
-    brushController.reset();
+        brushController.reset();
         actuatorController.reset();
         radioSafety.reset();
         Serial.println("Калибровка удалена из NVS. До повторной настройки каналы имеют статус UNCAL.");
