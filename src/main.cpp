@@ -72,9 +72,7 @@ void printChannel(const char* name,
 }
 
 bool captureNeutralCenters() {
-    constexpr uint32_t CAPTURE_DURATION_MS = 2000;
     constexpr uint32_t SAMPLE_INTERVAL_MS = 20;
-    constexpr uint16_t MAX_NEUTRAL_JITTER_US = 80;
 
     uint32_t sums[4] = {0, 0, 0, 0};
     uint16_t minimums[4] = {UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX};
@@ -84,7 +82,7 @@ bool captureNeutralCenters() {
     Serial.println("Калибровка нейтрали: не трогайте органы управления...");
     const uint32_t startMs = millis();
 
-    while (millis() - startMs < CAPTURE_DURATION_MS) {
+    while (millis() - startMs < Config::RADIO_CENTER_CAPTURE_MS) {
         const RadioSnapshot snapshot = radioInput.read();
         if (!snapshot.allChannelsValid) {
             Serial.println("ОШИБКА: нет корректного PWM на всех четырёх каналах. Центр не записан.");
@@ -110,7 +108,7 @@ bool captureNeutralCenters() {
     uint16_t centers[4];
     for (uint8_t i = 0; i < 4; ++i) {
         const uint16_t jitter = maximums[i] - minimums[i];
-        if (jitter > MAX_NEUTRAL_JITTER_US) {
+        if (jitter > Config::RADIO_CENTER_MAX_JITTER_US) {
             Serial.print("ОШИБКА: CH");
             Serial.print(i + 1);
             Serial.print(" нестабилен в нейтрали, разброс ");
