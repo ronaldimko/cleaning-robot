@@ -25,7 +25,22 @@ void test_positive_channel_requests_forward_speed() {
 void test_negative_channel_requests_reverse_and_speed_magnitude() {
     BrushController brush(10.0f, 200, 50);
     brush.update(0.0f, 0, true);
+
     BrushCommand cmd = brush.update(-0.7f, 100, true);
+    TEST_ASSERT_TRUE(cmd.valid);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+    TEST_ASSERT_FALSE(cmd.reverse);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::STOP_DWELL), static_cast<int>(cmd.state));
+
+    cmd = brush.update(-0.7f, 300, true);
+    TEST_ASSERT_TRUE(cmd.reverse);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::CONTACT_SETTLE), static_cast<int>(cmd.state));
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+
+    brush.update(-0.7f, 350, true);
+    cmd = brush.update(-0.7f, 450, true);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::IDLE), static_cast<int>(cmd.state));
+    cmd = brush.update(-0.7f, 550, true);
     TEST_ASSERT_TRUE(cmd.valid);
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.7f, cmd.speed);
     TEST_ASSERT_TRUE(cmd.reverse);
