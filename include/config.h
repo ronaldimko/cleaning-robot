@@ -27,6 +27,14 @@ constexpr uint32_t BRUSH_REVERSE_STOP_DWELL_MS = 1000;
 constexpr uint32_t BRUSH_REVERSE_CONTACT_SETTLE_MS = 250;
 constexpr float BRUSH_ACTIVATION_THRESHOLD = 0.01f;
 
+// Параметры программного управления линейным актуатором BTS7960.
+// Предварительные значения для стендовой отладки, не параметры силовой части.
+constexpr float ACTUATOR_SLEW_PER_SECOND = 1.0f;
+constexpr uint32_t ACTUATOR_DIRECTION_DEADTIME_MS = 150;
+constexpr float ACTUATOR_ACTIVATION_THRESHOLD = 0.01f;
+// До назначения GPIO, подключения и проверки обоих концевиков оставить false.
+constexpr bool ACTUATOR_LIMITS_CONFIGURED = false;
+
 // Power-stage outputs intentionally remain disabled until hardware interfaces are confirmed.
 constexpr bool DRIVE_OUTPUTS_ENABLED = false;
 constexpr bool ACTUATOR_OUTPUTS_ENABLED = false;
