@@ -71,6 +71,7 @@ bool RadioCalibration::load() {
     }
 
     ready_ = true;
+    centersSet_ = true;
     rangeCapturing_ = false;
     return true;
 }
@@ -126,6 +127,7 @@ void RadioCalibration::reset() {
 
     rangeCapturing_ = false;
     ready_ = false;
+    centersSet_ = false;
 }
 
 bool RadioCalibration::setCenters(const uint16_t centers[4]) {
@@ -141,17 +143,20 @@ bool RadioCalibration::setCenters(const uint16_t centers[4]) {
     }
 
     ready_ = false;
+    centersSet_ = true;
     rangeCapturing_ = false;
     return true;
 }
 
-void RadioCalibration::beginRangeCapture() {
+bool RadioCalibration::beginRangeCapture() {
+    if (!centersSet_) return false;
     for (uint8_t i = 0; i < CHANNEL_COUNT; ++i) {
         capturedMin_[i] = UINT16_MAX;
         capturedMax_[i] = 0;
     }
     rangeCapturing_ = true;
     ready_ = false;
+    return true;
 }
 
 void RadioCalibration::updateRangeCapture(const RadioSnapshot& snapshot) {
