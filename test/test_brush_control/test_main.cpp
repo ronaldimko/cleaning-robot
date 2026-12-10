@@ -37,10 +37,10 @@ void test_negative_channel_requests_reverse_and_speed_magnitude() {
     TEST_ASSERT_EQUAL(static_cast<int>(BrushState::CONTACT_SETTLE), static_cast<int>(cmd.state));
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
 
-    brush.update(-0.7f, 350, true);
-    cmd = brush.update(-0.7f, 450, true);
+    cmd = brush.update(-0.7f, 350, true);
     TEST_ASSERT_EQUAL(static_cast<int>(BrushState::IDLE), static_cast<int>(cmd.state));
-    cmd = brush.update(-0.7f, 550, true);
+
+    cmd = brush.update(-0.7f, 450, true);
     TEST_ASSERT_TRUE(cmd.valid);
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.7f, cmd.speed);
     TEST_ASSERT_TRUE(cmd.reverse);
