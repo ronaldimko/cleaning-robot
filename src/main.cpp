@@ -7,6 +7,7 @@
 #include "radio_calibration.h"
 #include "drive_control.h"
 #include "brush_control.h"
+#include "actuator_control.h"
 
 namespace {
 RadioInput radioInput;
@@ -16,6 +17,9 @@ BrushController brushController(Config::BRUSH_SLEW_PER_SECOND,
                                 Config::BRUSH_REVERSE_STOP_DWELL_MS,
                                 Config::BRUSH_REVERSE_CONTACT_SETTLE_MS,
                                 Config::BRUSH_ACTIVATION_THRESHOLD);
+ActuatorController actuatorController(Config::ACTUATOR_SLEW_PER_SECOND,
+                                      Config::ACTUATOR_DIRECTION_DEADTIME_MS,
+                                      Config::ACTUATOR_ACTIVATION_THRESHOLD);
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 char commandBuffer[96];
@@ -131,6 +135,7 @@ bool captureNeutralCenters() {
 
     driveController.reset();
     brushController.reset();
+        actuatorController.reset();
     Serial.println("Нейтраль записана:");
     for (uint8_t i = 0; i < 4; ++i) {
         Serial.print("CH");
@@ -218,6 +223,7 @@ void handleCommand(const char* rawCommand) {
         }
         driveController.reset();
     brushController.reset();
+        actuatorController.reset();
         lastRangeNoticeMs = millis();
         Serial.println("Сбор диапазонов начат. Медленно переместите CH1-CH4 до обоих крайних положений.");
         Serial.println("Когда все четыре канала прошли полный ход, отправьте: cal range stop");
@@ -228,6 +234,7 @@ void handleCommand(const char* rawCommand) {
         if (radioCalibration.finishRangeCapture()) {
             driveController.reset();
     brushController.reset();
+        actuatorController.reset();
             Serial.println("Диапазоны проверены. Выполните cal status, затем cal save.");
         } else {
             Serial.println("ОШИБКА: диапазон одного или нескольких каналов недостаточен либо нейтраль не находится между крайними значениями.");
@@ -249,6 +256,7 @@ void handleCommand(const char* rawCommand) {
         radioCalibration.reset();
         driveController.reset();
     brushController.reset();
+        actuatorController.reset();
         Serial.println("Калибровка удалена из NVS. До повторной настройки каналы имеют статус UNCAL.");
         return;
     }
@@ -262,6 +270,7 @@ void handleCommand(const char* rawCommand) {
         } else {
             driveController.reset();
     brushController.reset();
+        actuatorController.reset();
             Serial.println("Мёртвая зона изменена. Для сохранения выполните cal save.");
         }
         return;
@@ -277,11 +286,13 @@ void handleCommand(const char* rawCommand) {
                 radioCalibration.setInverted(static_cast<uint8_t>(channelNumber - 1), true);
                 driveController.reset();
     brushController.reset();
+        actuatorController.reset();
                 Serial.println("Инверсия включена. Для сохранения выполните cal save.");
             } else if (state == "off" || state == "0") {
                 radioCalibration.setInverted(static_cast<uint8_t>(channelNumber - 1), false);
                 driveController.reset();
     brushController.reset();
+        actuatorController.reset();
                 Serial.println("Инверсия выключена. Для сохранения выполните cal save.");
             } else {
                 Serial.println("Укажите on или off.");
@@ -334,6 +345,7 @@ void setup() {
     Serial.println("CH1 GPIO34 | CH2 GPIO35 | CH3 GPIO32 | CH4 GPIO33");
     Serial.println("Нормализованные значения доступны только после успешной калибровки.");
     Serial.println("Выходы приводов, реле и актуатора не активируются.");
+    Serial.println("Этап 5: CH4 -> BTS7960 (только расчёт); концевики не настроены, движение заблокировано.");
     printHelp();
 }
 
@@ -353,6 +365,14 @@ void loop() {
     const CalibratedChannel brushInput = radioCalibration.normalize(2, snapshot.ch3);
     const BrushCommand brush = brushController.update(
         brushInput.value, millis(), brushInput.valid && snapshot.ch3.valid);
+
+    const CalibratedChannel actuatorInput = radioCalibration.normalize(3, snapshot.ch4);
+    // Физические концевики пока не подключены/не назначены, поэтому движение блокируется.
+    const ActuatorCommand actuator = actuatorController.update(
+        actuatorInput.value, millis(),
+        actuatorInput.valid && snapshot.ch4.valid,
+        Config::ACTUATOR_LIMITS_CONFIGURED,
+        false, false);
 
     const uint32_t nowMs = millis();
     if (nowMs - lastDiagnosticMs >= 250) {
@@ -393,6 +413,31 @@ void loop() {
             }
         } else {
             Serial.println("BLOCKED (CH3 invalid or not calibrated)");
+        }
+
+        Serial.print("ACTUATOR CH4_REQUEST=");
+        if (actuatorInput.valid && snapshot.ch4.valid) {
+            Serial.print(actuatorInput.value, 3);
+        } else {
+            Serial.print("INVALID");
+        }
+        Serial.print(" RPWM_CMD=");
+        Serial.print(actuator.rpwm);
+        Serial.print(" LPWM_CMD=");
+        Serial.print(actuator.lpwm);
+        Serial.print(" ENABLE_REQUEST=");
+        Serial.print(actuator.enable ? "ON" : "OFF");
+        Serial.print(" STATE=");
+        switch (actuator.state) {
+            case ActuatorState::STOPPED: Serial.println("STOPPED"); break;
+            case ActuatorState::EXTENDING: Serial.println("EXTENDING"); break;
+            case ActuatorState::RETRACTING: Serial.println("RETRACTING"); break;
+            case ActuatorState::RAMP_DOWN: Serial.println("RAMP_DOWN"); break;
+            case ActuatorState::DIRECTION_DEADTIME: Serial.println("DIRECTION_DEADTIME"); break;
+            case ActuatorState::BLOCKED_SIGNAL: Serial.println("BLOCKED_SIGNAL"); break;
+            case ActuatorState::BLOCKED_LIMITS_NOT_CONFIGURED: Serial.println("BLOCKED_LIMITS_NOT_CONFIGURED"); break;
+            case ActuatorState::BLOCKED_LIMIT: Serial.println("BLOCKED_LIMIT"); break;
+            case ActuatorState::FAULT_BOTH_LIMITS: Serial.println("FAULT_BOTH_LIMITS"); break;
         }
     }
 
