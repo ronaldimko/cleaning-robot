@@ -23,7 +23,7 @@ public:
     void reset();
 
     bool setCenters(const uint16_t centers[4]);
-    void beginRangeCapture();
+    bool beginRangeCapture();
     void updateRangeCapture(const RadioSnapshot& snapshot);
     bool finishRangeCapture();
 
@@ -43,6 +43,7 @@ private:
     uint16_t capturedMax_[CHANNEL_COUNT]{};
     bool rangeCapturing_ = false;
     bool ready_ = false;
+    bool centersSet_ = false;
 
     bool validateAxis(const AxisCalibration& axis) const;
 };
