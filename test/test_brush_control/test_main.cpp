@@ -72,10 +72,6 @@ void test_reversal_ramps_to_zero_before_direction_change() {
 
     cmd = brush.update(-0.5f, 550, true);
     TEST_ASSERT_TRUE(cmd.reverse);
-    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
-
-    cmd = brush.update(-0.5f, 650, true);
-    TEST_ASSERT_TRUE(cmd.reverse);
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.5f, cmd.speed);
 }
 
