@@ -5,10 +5,12 @@
 #include "config.h"
 #include "radio_input.h"
 #include "radio_calibration.h"
+#include "drive_control.h"
 
 namespace {
 RadioInput radioInput;
 RadioCalibration radioCalibration;
+DriveController driveController(Config::DRIVE_SLEW_PER_SECOND);
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 char commandBuffer[96];
@@ -323,6 +325,13 @@ void loop() {
     const RadioSnapshot snapshot = radioInput.read();
     radioCalibration.updateRangeCapture(snapshot);
 
+    const CalibratedChannel steering = radioCalibration.normalize(0, snapshot.ch1);
+    const CalibratedChannel throttle = radioCalibration.normalize(1, snapshot.ch2);
+    const bool driveInputsValid = steering.valid && throttle.valid &&
+                                  snapshot.ch1.valid && snapshot.ch2.valid;
+    const DriveCommand drive = driveController.update(
+        throttle.value, steering.value, millis(), driveInputsValid);
+
     const uint32_t nowMs = millis();
     if (nowMs - lastDiagnosticMs >= 250) {
         lastDiagnosticMs = nowMs;
@@ -335,7 +344,16 @@ void loop() {
         Serial.print(" | ");
         printChannel("CH4", 3, snapshot.ch4);
         Serial.print(" | all PWM valid: ");
-        Serial.println(snapshot.allChannelsValid ? "YES" : "NO");
+        Serial.print(snapshot.allChannelsValid ? "YES" : "NO");
+        Serial.print(" | DRIVE ");
+        if (drive.valid) {
+            Serial.print("L=");
+            Serial.print(drive.left, 3);
+            Serial.print(" R=");
+            Serial.println(drive.right, 3);
+        } else {
+            Serial.println("BLOCKED (CH1/CH2 invalid or not calibrated)");
+        }
     }
 
     if (radioCalibration.isCapturingRange() && nowMs - lastRangeNoticeMs >= 2000) {
