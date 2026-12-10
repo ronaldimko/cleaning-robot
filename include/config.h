@@ -20,6 +20,13 @@ constexpr float RADIO_DEFAULT_DEADBAND = 0.04f;
 // Значение подлежит настройке после испытаний с конкретными контроллерами.
 constexpr float DRIVE_SLEW_PER_SECOND = 0.8f;
 
+// Параметры программного управления щёткой.
+// Времена реверса предварительные, не заменяют подтверждение остановки двигателя.
+constexpr float BRUSH_SLEW_PER_SECOND = 0.8f;
+constexpr uint32_t BRUSH_REVERSE_STOP_DWELL_MS = 1000;
+constexpr uint32_t BRUSH_REVERSE_CONTACT_SETTLE_MS = 250;
+constexpr float BRUSH_ACTIVATION_THRESHOLD = 0.01f;
+
 // Power-stage outputs intentionally remain disabled until hardware interfaces are confirmed.
 constexpr bool DRIVE_OUTPUTS_ENABLED = false;
 constexpr bool ACTUATOR_OUTPUTS_ENABLED = false;
