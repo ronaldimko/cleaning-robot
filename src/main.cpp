@@ -350,9 +350,9 @@ void handleCommand(const char* rawCommand) {
             } else if (state == "off" || state == "0") {
                 radioCalibration.setInverted(static_cast<uint8_t>(channelNumber - 1), false);
                 driveController.reset();
-    brushController.reset();
-        actuatorController.reset();
-        radioSafety.reset();
+                brushController.reset();
+                actuatorController.reset();
+                radioSafety.reset();
                 Serial.println("Инверсия выключена. Для сохранения выполните cal save.");
             } else {
                 Serial.println("Укажите on или off.");
