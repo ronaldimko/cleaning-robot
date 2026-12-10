@@ -108,7 +108,12 @@ BrushCommand BrushController::update(float channelValue,
         case BrushState::RAMPING_DOWN_FOR_REVERSAL:
             // Если оператор вернул CH3 в текущее направление до переключения,
             // отменяем реверс и продолжаем работу в прежнем направлении.
-            if (!neutral && requestedReverse == reverse_) {
+            if (neutral) {
+                state_ = BrushState::IDLE;
+                updateRamp(0.0f, nowMs);
+                break;
+            }
+            if (requestedReverse == reverse_) {
                 state_ = BrushState::RUNNING;
                 updateRamp(requestedSpeed, nowMs);
                 break;
@@ -123,13 +128,17 @@ BrushCommand BrushController::update(float channelValue,
             break;
 
         case BrushState::STOP_DWELL:
-            if (!neutral && requestedReverse == reverse_) {
-                // Запрос отменён до переключения реле.
+            if (neutral) {
+                // Возврат в нейтраль отменяет ожидающий реверс.
+                state_ = BrushState::IDLE;
+                currentSpeed_ = 0.0f;
+            } else if (requestedReverse == reverse_) {
+                // Оператор отменил реверс, вернув CH3 в текущее направление.
                 state_ = BrushState::RUNNING;
                 updateRamp(requestedSpeed, nowMs);
             } else {
                 currentSpeed_ = 0.0f;
-                if (!neutral && (nowMs - stateSinceMs_) >= stopDwellMs_) {
+                if ((nowMs - stateSinceMs_) >= stopDwellMs_) {
                     reverse_ = requestedReverse;
                     state_ = BrushState::CONTACT_SETTLE;
                     stateSinceMs_ = nowMs;
