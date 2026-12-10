@@ -1,0 +1,48 @@
+#pragma once
+
+#include <stdint.h>
+
+enum class RadioSafetyState : uint8_t {
+    WAIT_FOR_VALID_INPUTS,
+    WAIT_FOR_NEUTRAL,
+    ARMING_NEUTRAL,
+    ARMED,
+    SIGNAL_LOST
+};
+
+struct RadioSafetyStatus {
+    RadioSafetyState state;
+    bool armed;
+    bool inputsValid;
+    bool neutral;
+    uint32_t neutralStableMs;
+
+    RadioSafetyStatus()
+        : state(RadioSafetyState::WAIT_FOR_VALID_INPUTS),
+          armed(false), inputsValid(false), neutral(false),
+          neutralStableMs(0) {}
+};
+
+class RadioSafetySupervisor {
+public:
+    explicit RadioSafetySupervisor(float neutralThreshold = 0.08f,
+                                   uint32_t neutralHoldMs = 1500);
+
+    RadioSafetyStatus update(float ch1, float ch2, float ch3, float ch4,
+                             bool allPwmChannelsValid,
+                             bool calibrationReady,
+                             uint32_t nowMs);
+
+    void reset();
+    bool isArmed() const;
+    RadioSafetyState getState() const;
+
+private:
+    float neutralThreshold_;
+    uint32_t neutralHoldMs_;
+    RadioSafetyState state_ = RadioSafetyState::WAIT_FOR_VALID_INPUTS;
+    uint32_t neutralSinceMs_ = 0;
+    bool neutralTimerActive_ = false;
+
+    bool allNeutral(float ch1, float ch2, float ch3, float ch4) const;
+};
