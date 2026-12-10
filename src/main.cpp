@@ -8,6 +8,7 @@
 #include "drive_control.h"
 #include "brush_control.h"
 #include "actuator_control.h"
+#include "radio_safety.h"
 
 namespace {
 RadioInput radioInput;
@@ -20,6 +21,8 @@ BrushController brushController(Config::BRUSH_SLEW_PER_SECOND,
 ActuatorController actuatorController(Config::ACTUATOR_SLEW_PER_SECOND,
                                       Config::ACTUATOR_DIRECTION_DEADTIME_MS,
                                       Config::ACTUATOR_ACTIVATION_THRESHOLD);
+RadioSafetySupervisor radioSafety(Config::RADIO_ARM_NEUTRAL_THRESHOLD,
+                                  Config::RADIO_ARM_NEUTRAL_HOLD_MS);
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 char commandBuffer[96];
@@ -136,6 +139,7 @@ bool captureNeutralCenters() {
     driveController.reset();
     brushController.reset();
         actuatorController.reset();
+        radioSafety.reset();
     Serial.println("Нейтраль записана:");
     for (uint8_t i = 0; i < 4; ++i) {
         Serial.print("CH");
@@ -224,6 +228,7 @@ void handleCommand(const char* rawCommand) {
         driveController.reset();
     brushController.reset();
         actuatorController.reset();
+        radioSafety.reset();
         lastRangeNoticeMs = millis();
         Serial.println("Сбор диапазонов начат. Медленно переместите CH1-CH4 до обоих крайних положений.");
         Serial.println("Когда все четыре канала прошли полный ход, отправьте: cal range stop");
@@ -235,6 +240,7 @@ void handleCommand(const char* rawCommand) {
             driveController.reset();
     brushController.reset();
         actuatorController.reset();
+        radioSafety.reset();
             Serial.println("Диапазоны проверены. Выполните cal status, затем cal save.");
         } else {
             Serial.println("ОШИБКА: диапазон одного или нескольких каналов недостаточен либо нейтраль не находится между крайними значениями.");
@@ -257,6 +263,7 @@ void handleCommand(const char* rawCommand) {
         driveController.reset();
     brushController.reset();
         actuatorController.reset();
+        radioSafety.reset();
         Serial.println("Калибровка удалена из NVS. До повторной настройки каналы имеют статус UNCAL.");
         return;
     }
@@ -271,6 +278,7 @@ void handleCommand(const char* rawCommand) {
             driveController.reset();
     brushController.reset();
         actuatorController.reset();
+        radioSafety.reset();
             Serial.println("Мёртвая зона изменена. Для сохранения выполните cal save.");
         }
         return;
@@ -287,12 +295,14 @@ void handleCommand(const char* rawCommand) {
                 driveController.reset();
     brushController.reset();
         actuatorController.reset();
+        radioSafety.reset();
                 Serial.println("Инверсия включена. Для сохранения выполните cal save.");
             } else if (state == "off" || state == "0") {
                 radioCalibration.setInverted(static_cast<uint8_t>(channelNumber - 1), false);
                 driveController.reset();
     brushController.reset();
         actuatorController.reset();
+        radioSafety.reset();
                 Serial.println("Инверсия выключена. Для сохранения выполните cal save.");
             } else {
                 Serial.println("Укажите on или off.");
@@ -357,24 +367,33 @@ void loop() {
 
     const CalibratedChannel steering = radioCalibration.normalize(0, snapshot.ch1);
     const CalibratedChannel throttle = radioCalibration.normalize(1, snapshot.ch2);
-    const bool driveInputsValid = steering.valid && throttle.valid &&
-                                  snapshot.ch1.valid && snapshot.ch2.valid;
-    const DriveCommand drive = driveController.update(
-        throttle.value, steering.value, millis(), driveInputsValid);
-
     const CalibratedChannel brushInput = radioCalibration.normalize(2, snapshot.ch3);
-    const BrushCommand brush = brushController.update(
-        brushInput.value, millis(), brushInput.valid && snapshot.ch3.valid);
-
     const CalibratedChannel actuatorInput = radioCalibration.normalize(3, snapshot.ch4);
-    // Физические концевики пока не подключены/не назначены, поэтому движение блокируется.
+
+    const uint32_t nowMs = millis();
+    const bool allCalibratedInputsValid =
+        snapshot.allChannelsValid &&
+        steering.valid && throttle.valid && brushInput.valid && actuatorInput.valid;
+
+    const RadioSafetyStatus safetyStatus = radioSafety.update(
+        steering.value, throttle.value, brushInput.value, actuatorInput.value,
+        allCalibratedInputsValid, radioCalibration.isReady(), nowMs);
+
+    const bool globalPermit = safetyStatus.armed;
+    const DriveCommand drive = driveController.update(
+        throttle.value, steering.value, nowMs,
+        allCalibratedInputsValid && globalPermit);
+    const BrushCommand brush = brushController.update(
+        brushInput.value, nowMs,
+        allCalibratedInputsValid && globalPermit);
+
+    // Физические концевики пока не подключены/не назначены, поэтому движение заблокировано.
     const ActuatorCommand actuator = actuatorController.update(
-        actuatorInput.value, millis(),
-        actuatorInput.valid && snapshot.ch4.valid,
+        actuatorInput.value, nowMs,
+        allCalibratedInputsValid && globalPermit,
         Config::ACTUATOR_LIMITS_CONFIGURED,
         false, false);
 
-    const uint32_t nowMs = millis();
     if (nowMs - lastDiagnosticMs >= 250) {
         lastDiagnosticMs = nowMs;
 
@@ -387,6 +406,16 @@ void loop() {
         printChannel("CH4", 3, snapshot.ch4);
         Serial.print(" | all PWM valid: ");
         Serial.print(snapshot.allChannelsValid ? "YES" : "NO");
+        Serial.print(" | SAFETY=");
+        switch (safetyStatus.state) {
+            case RadioSafetyState::WAIT_FOR_VALID_INPUTS: Serial.print("WAIT_FOR_VALID_INPUTS"); break;
+            case RadioSafetyState::WAIT_FOR_NEUTRAL: Serial.print("WAIT_FOR_NEUTRAL"); break;
+            case RadioSafetyState::ARMING_NEUTRAL: Serial.print("ARMING_NEUTRAL"); break;
+            case RadioSafetyState::ARMED: Serial.print("ARMED"); break;
+            case RadioSafetyState::SIGNAL_LOST: Serial.print("SIGNAL_LOST"); break;
+        }
+        Serial.print(" neutral_ms=");
+        Serial.print(safetyStatus.neutralStableMs);
         Serial.print(" | DRIVE ");
         if (drive.valid) {
             Serial.print("L=");
@@ -394,7 +423,7 @@ void loop() {
             Serial.print(" R=");
             Serial.println(drive.right, 3);
         } else {
-            Serial.println("BLOCKED (CH1/CH2 invalid or not calibrated)");
+            Serial.println("BLOCKED (GLOBAL SAFETY / CH1 / CH2)");
         }
 
         Serial.print("BRUSH ");
@@ -412,7 +441,7 @@ void loop() {
                 case BrushState::CONTACT_SETTLE: Serial.println("CONTACT_SETTLE"); break;
             }
         } else {
-            Serial.println("BLOCKED (CH3 invalid or not calibrated)");
+            Serial.println("BLOCKED (GLOBAL SAFETY / CH3)");
         }
 
         Serial.print("ACTUATOR CH4_REQUEST=");
