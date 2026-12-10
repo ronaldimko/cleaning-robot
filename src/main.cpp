@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <stdio.h>
+#include <Wire.h>
 
 #include "pins.h"
 #include "config.h"
@@ -12,6 +13,8 @@
 
 namespace {
 RadioInput radioInput;
+TwoWire secondaryI2c(1);
+bool i2cBusesInitialized = false;
 RadioCalibration radioCalibration;
 DriveController driveController(Config::DRIVE_SLEW_PER_SECOND);
 BrushController brushController(Config::BRUSH_SLEW_PER_SECOND,
@@ -152,6 +155,47 @@ bool captureNeutralCenters() {
     return true;
 }
 
+
+void scanI2cBus(TwoWire& bus, const char* busName) {
+    Serial.print("I2C ");
+    Serial.print(busName);
+    Serial.println(" scan:");
+
+    uint8_t found = 0;
+    for (uint8_t address = 0x03; address <= 0x77; ++address) {
+        bus.beginTransmission(address);
+        const uint8_t error = bus.endTransmission();
+        if (error == 0) {
+            Serial.print("  найден адрес 0x");
+            if (address < 0x10) Serial.print('0');
+            Serial.println(address, HEX);
+            ++found;
+        }
+    }
+
+    if (found == 0) {
+        Serial.println("  устройства не обнаружены");
+    }
+}
+
+void scanI2cBuses() {
+    // Только поиск адресов: команды записи в регистры DAC не выполняются.
+    if (!i2cBusesInitialized) {
+        const bool primaryOk = Wire.begin(Pins::I2C0_SDA, Pins::I2C0_SCL, 100000);
+        const bool secondaryOk = secondaryI2c.begin(
+            Pins::I2C1_SDA, Pins::I2C1_SCL, 100000);
+        i2cBusesInitialized = primaryOk && secondaryOk;
+
+        if (!primaryOk) Serial.println("ОШИБКА запуска I2C0.");
+        if (!secondaryOk) Serial.println("ОШИБКА запуска I2C1.");
+        if (!i2cBusesInitialized) return;
+    }
+
+    scanI2cBus(Wire, "0 (GPIO21/22)");
+    scanI2cBus(secondaryI2c, "1 (GPIO18/19)");
+    Serial.println("Сканирование завершено. DAC output не изменялся.");
+}
+
 void printCalibrationStatus() {
     Serial.println();
     Serial.print("Калибровка: ");
@@ -191,6 +235,7 @@ void printHelp() {
     Serial.println("  cal invert <1-4> <on|off>    - инвертировать направление канала");
     Serial.println("  cal save                     - сохранить калибровку в NVS");
     Serial.println("  cal reset                    - удалить сохранённую калибровку");
+    Serial.println("  i2c scan                     - поиск устройств на I2C0 и I2C1 (без записи в DAC)");
     Serial.println();
     Serial.println("Порядок: cal center -> cal range start -> пройти полный ход каждого органа");
     Serial.println("управления -> cal range stop -> cal status -> cal save.");
@@ -212,6 +257,11 @@ void handleCommand(const char* rawCommand) {
 
     if (command == "cal status") {
         printCalibrationStatus();
+        return;
+    }
+
+    if (command == "i2c scan") {
+        scanI2cBuses();
         return;
     }
 
