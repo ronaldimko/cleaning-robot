@@ -8,14 +8,14 @@ struct RelayOutputState {
     bool ch2Reverse;
     bool ch3Reverse;
     bool ch4Reverse;
-    bool enabled;
+    bool outputsPermitted;
 
     RelayOutputState()
         : ch1Reverse(false),
           ch2Reverse(false),
           ch3Reverse(false),
           ch4Reverse(false),
-          enabled(false) {}
+          outputsPermitted(false) {}
 };
 
 class RelayController {

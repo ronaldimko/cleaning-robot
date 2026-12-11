@@ -62,7 +62,7 @@ RelayOutputState RelayController::update(const RelayRequests& requests) {
     state_.ch2Reverse = requests.ch2Reverse;
     state_.ch3Reverse = requests.ch3Reverse;
     state_.ch4Reverse = requests.ch4Reverse;
-    state_.enabled = true;
+    state_.outputsPermitted = true;
 
     writeRelay(0, state_.ch1Reverse);
     writeRelay(1, state_.ch2Reverse);
