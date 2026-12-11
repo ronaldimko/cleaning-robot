@@ -449,7 +449,7 @@ void loop() {
     // Физические концевики пока не подключены/не назначены, поэтому движение заблокировано.
     const ActuatorCommand actuator = actuatorController.update(
         actuatorInput.value, nowMs,
-        allCalibratedInputsValid && globalPermit,
+        allCalibratedInputsValid,
         Config::ACTUATOR_LIMITS_CONFIGURED,
         false, false);
 
