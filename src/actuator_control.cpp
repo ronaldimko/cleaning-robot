@@ -52,7 +52,8 @@ ActuatorCommand ActuatorController::makeCommand(bool valid,
     if (rpwm > 0) lpwm = 0;
     if (lpwm > 0) rpwm = 0;
 
-    return ActuatorCommand{rpwm, lpwm, pwm > 0, valid, requested, state_};
+    return ActuatorCommand{rpwm, lpwm, pwm > 0, activeDirection_,
+                           valid, requested, state_};
 }
 
 ActuatorCommand ActuatorController::update(float channelValue,
