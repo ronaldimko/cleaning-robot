@@ -55,8 +55,6 @@ public:
                            bool controlPermitted = true);
 
     void reset();
-    float getSpeed() const;
-    ActuatorState getState() const;
 
 private:
     float slewPerSecond_;

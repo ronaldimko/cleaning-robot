@@ -35,7 +35,6 @@ public:
 
     void reset();
     bool isArmed() const;
-    RadioSafetyState getState() const;
 
 private:
     float neutralThreshold_;

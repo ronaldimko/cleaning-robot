@@ -31,7 +31,6 @@ public:
                         bool inputValid);
 
     void reset();
-    void setSlewPerSecond(float slewPerSecond);
 
 private:
     float slewPerSecond_;

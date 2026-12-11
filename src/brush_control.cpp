@@ -175,10 +175,3 @@ float BrushController::getSpeed() const {
     return currentSpeed_;
 }
 
-bool BrushController::isReverseRequested() const {
-    return reverse_;
-}
-
-BrushState BrushController::getState() const {
-    return state_;
-}

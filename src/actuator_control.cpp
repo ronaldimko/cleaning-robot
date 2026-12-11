@@ -226,10 +226,3 @@ void ActuatorController::reset() {
     initialized_ = false;
 }
 
-float ActuatorController::getSpeed() const {
-    return currentSpeed_;
-}
-
-ActuatorState ActuatorController::getState() const {
-    return state_;
-}

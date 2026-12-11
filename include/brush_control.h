@@ -40,8 +40,6 @@ public:
 
     void reset();
     float getSpeed() const;
-    bool isReverseRequested() const;
-    BrushState getState() const;
 
 private:
     float slewPerSecond_;

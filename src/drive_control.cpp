@@ -95,8 +95,3 @@ void DriveController::reset() {
     initialized_ = false;
 }
 
-void DriveController::setSlewPerSecond(float slewPerSecond) {
-    if (isfinite(slewPerSecond) && slewPerSecond > 0.0f) {
-        slewPerSecond_ = slewPerSecond;
-    }
-}

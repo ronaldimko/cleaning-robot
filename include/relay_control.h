@@ -32,7 +32,6 @@ public:
     // Применить сформированные и уже проверенные логические запросы.
     RelayOutputState update(const RelayRequests& requests);
 
-    RelayOutputState getState() const;
     void forceInactive();
 
 private:

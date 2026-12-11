@@ -468,8 +468,9 @@ void printDiagnostics(const RadioSnapshot& snapshot,
         Serial.println("BLOCKED (GLOBAL SAFETY / CH1 / CH2)");
     }
 
-    Serial.print(" | SSR_OUTPUTS ");
-    Serial.print("SSR1_CH1_GPIO16=");
+    Serial.print(" | SSR_OUTPUTS_ENABLED=");
+    Serial.print(relays.enabled ? "YES" : "NO");
+    Serial.print(" SSR1_CH1_GPIO16=");
     Serial.print(relays.ch1Reverse ? "ACTIVE" : "INACTIVE");
     Serial.print(" SSR2_CH2_GPIO17=");
     Serial.print(relays.ch2Reverse ? "ACTIVE" : "INACTIVE");

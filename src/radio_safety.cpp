@@ -99,6 +99,3 @@ bool RadioSafetySupervisor::isArmed() const {
     return state_ == RadioSafetyState::ARMED;
 }
 
-RadioSafetyState RadioSafetySupervisor::getState() const {
-    return state_;
-}

@@ -80,6 +80,3 @@ void RelayController::forceInactive() {
     }
 }
 
-RelayOutputState RelayController::getState() const {
-    return state_;
-}
