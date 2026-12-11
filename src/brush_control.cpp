@@ -70,6 +70,7 @@ BrushCommand BrushController::update(float channelValue,
         // выход ЦАП будет интегрирован после подтверждения его интерфейса.
         currentSpeed_ = 0.0f;
         state_ = BrushState::IDLE;
+        reverse_ = false;
         stateSinceMs_ = nowMs;
         lastUpdateMs_ = nowMs;
         initialized_ = true;
@@ -165,8 +166,9 @@ void BrushController::reset() {
     stateSinceMs_ = 0;
     lastUpdateMs_ = 0;
     initialized_ = false;
-    // Состояние направления сохраняется: без подтверждённого положения контактов
-    // программный сброс не должен произвольно менять предполагаемое состояние SSR.
+    // После сброса RelayController переводит SSR3 в неактивное положение,
+    // поэтому внутреннее направление синхронизируется с тем же состоянием.
+    reverse_ = false;
 }
 
 float BrushController::getSpeed() const {
