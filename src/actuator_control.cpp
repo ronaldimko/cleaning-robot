@@ -3,6 +3,10 @@
 #include <math.h>
 
 namespace {
+constexpr float STOP_EPSILON = 0.0001f;
+constexpr uint32_t MAX_CONTROL_STEP_MS = 100U;
+
+// Направление движения после применения мёртвой зоны CH4.
 int8_t directionOf(float value, float threshold) {
     if (value > threshold) return 1;
     if (value < -threshold) return -1;
@@ -19,41 +23,46 @@ ActuatorController::ActuatorController(float slewPerSecond,
     if (!isfinite(slewPerSecond_) || slewPerSecond_ <= 0.0f) {
         slewPerSecond_ = 1.0f;
     }
+
     if (!isfinite(activationThreshold_) ||
         activationThreshold_ < 0.0f || activationThreshold_ >= 1.0f) {
         activationThreshold_ = 0.01f;
     }
 }
 
+// Изменяет скорость не быстрее заданного шага.
 float ActuatorController::approach(float current, float target,
                                    float maxDelta) const {
     const float difference = target - current;
+
     if (difference > maxDelta) return current + maxDelta;
     if (difference < -maxDelta) return current - maxDelta;
     return target;
 }
 
+// Формирует PWM только для одного плеча. direction сохраняется отдельно,
+// чтобы SSR4 мог выбрать направление до появления ненулевого PWM.
 ActuatorCommand ActuatorController::makeCommand(bool valid,
                                                 float requested) const {
-    const float boundedSpeed = currentSpeed_ < 0.0f ? 0.0f
-                               : currentSpeed_ > 1.0f ? 1.0f
-                               : currentSpeed_;
+    const float boundedSpeed = constrain(currentSpeed_, 0.0f, 1.0f);
     const uint8_t pwm = static_cast<uint8_t>(boundedSpeed * 255.0f + 0.5f);
 
     uint8_t rpwm = 0;
     uint8_t lpwm = 0;
+
     if (activeDirection_ > 0) {
         rpwm = pwm;
     } else if (activeDirection_ < 0) {
         lpwm = pwm;
     }
 
-    // Structural interlock: never return non-zero PWM on both bridge inputs.
+    // Защитная проверка: RPWM и LPWM не могут быть активны одновременно.
     if (rpwm > 0) lpwm = 0;
     if (lpwm > 0) rpwm = 0;
 
-    return ActuatorCommand{rpwm, lpwm, pwm > 0, activeDirection_,
-                           valid, requested, state_};
+    return ActuatorCommand{
+        rpwm, lpwm, pwm > 0, activeDirection_, valid, requested, state_
+    };
 }
 
 ActuatorCommand ActuatorController::update(float channelValue,
@@ -63,6 +72,7 @@ ActuatorCommand ActuatorController::update(float channelValue,
                                            bool extendLimitActive,
                                            bool retractLimitActive,
                                            bool controlPermitted) {
+    // Сначала проверить источник команды и общую блокировку.
     if (!inputValid || !isfinite(channelValue) ||
         channelValue < -1.0f || channelValue > 1.0f) {
         reset();
@@ -73,6 +83,7 @@ ActuatorCommand ActuatorController::update(float channelValue,
     }
 
     const float requested = channelValue;
+
     if (!controlPermitted) {
         reset();
         state_ = ActuatorState::BLOCKED_GLOBAL_SAFETY;
@@ -89,6 +100,7 @@ ActuatorCommand ActuatorController::update(float channelValue,
         return makeCommand(false, requested);
     }
 
+    // Одновременный сигнал двух концевиков означает неисправность цепи.
     if (extendLimitActive && retractLimitActive) {
         reset();
         state_ = ActuatorState::FAULT_BOTH_LIMITS;
@@ -100,8 +112,7 @@ ActuatorCommand ActuatorController::update(float channelValue,
     const int8_t requestedDirection =
         directionOf(channelValue, activationThreshold_);
 
-    // A limit hit blocks movement further into that limit immediately,
-    // while movement away from the active limit remains possible.
+    // Запретить только движение дальше в активный концевик.
     if ((requestedDirection > 0 && extendLimitActive) ||
         (requestedDirection < 0 && retractLimitActive)) {
         reset();
@@ -119,10 +130,14 @@ ActuatorCommand ActuatorController::update(float channelValue,
 
     const uint32_t elapsedMs = nowMs - lastUpdateMs_;
     lastUpdateMs_ = nowMs;
-    const uint32_t boundedElapsedMs = elapsedMs > 100U ? 100U : elapsedMs;
-    const float maxDelta = slewPerSecond_ *
-                           (static_cast<float>(boundedElapsedMs) / 1000.0f);
 
+    // Ограничить интервал расчёта после задержек loop().
+    const uint32_t stepMs =
+        elapsedMs > MAX_CONTROL_STEP_MS ? MAX_CONTROL_STEP_MS : elapsedMs;
+    const float maxDelta =
+        slewPerSecond_ * (static_cast<float>(stepMs) / 1000.0f);
+
+    // Во время паузы направление равно нулю, PWM на обоих входах выключен.
     if (state_ == ActuatorState::DIRECTION_DEADTIME) {
         if (requestedDirection == 0) {
             pendingDirection_ = 0;
@@ -132,6 +147,7 @@ ActuatorCommand ActuatorController::update(float channelValue,
             return makeCommand(true, requested);
         }
 
+        // Новая команда направления перезапускает выдержку.
         if (requestedDirection != pendingDirection_) {
             pendingDirection_ = requestedDirection;
             stateSinceMs_ = nowMs;
@@ -142,18 +158,22 @@ ActuatorCommand ActuatorController::update(float channelValue,
             return makeCommand(true, requested);
         }
 
+        // Выбрать новое направление с нулевой скоростью.
+        // SSR4 сможет переключиться до роста PWM на следующем цикле.
         activeDirection_ = pendingDirection_;
         pendingDirection_ = 0;
         state_ = ActuatorState::STOPPED;
-        // Do not ramp in the same update that completes the deadtime.
         lastUpdateMs_ = nowMs;
         return makeCommand(true, requested);
     }
 
-    if (requestedDirection != 0 && activeDirection_ != 0 &&
+    // Смена направления: сначала плавно довести скорость до нуля.
+    if (requestedDirection != 0 &&
+        activeDirection_ != 0 &&
         requestedDirection != activeDirection_) {
         currentSpeed_ = approach(currentSpeed_, 0.0f, maxDelta);
-        if (currentSpeed_ <= 0.0001f) {
+
+        if (currentSpeed_ <= STOP_EPSILON) {
             currentSpeed_ = 0.0f;
             pendingDirection_ = requestedDirection;
             activeDirection_ = 0;
@@ -162,21 +182,26 @@ ActuatorCommand ActuatorController::update(float channelValue,
         } else {
             state_ = ActuatorState::RAMP_DOWN;
         }
+
         return makeCommand(true, requested);
     }
 
+    // Нейтраль: плавно остановить актуатор и сбросить выбранное направление.
     if (requestedDirection == 0) {
         currentSpeed_ = approach(currentSpeed_, 0.0f, maxDelta);
-        if (currentSpeed_ <= 0.0001f) {
+
+        if (currentSpeed_ <= STOP_EPSILON) {
             currentSpeed_ = 0.0f;
             activeDirection_ = 0;
             state_ = ActuatorState::STOPPED;
         } else {
             state_ = ActuatorState::RAMP_DOWN;
         }
+
         return makeCommand(true, requested);
     }
 
+    // Запуск из остановленного состояния не требует паузы между направлениями.
     if (activeDirection_ == 0) {
         activeDirection_ = requestedDirection;
     }
@@ -185,6 +210,7 @@ ActuatorCommand ActuatorController::update(float channelValue,
     state_ = activeDirection_ > 0
                  ? ActuatorState::EXTENDING
                  : ActuatorState::RETRACTING;
+
     return makeCommand(true, requested);
 }
 
