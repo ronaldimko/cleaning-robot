@@ -34,8 +34,6 @@ constexpr bool RELAY_CH3_ACTIVE_LOW = false;
 constexpr bool RELAY_CH4_ACTIVE_LOW = false;
 constexpr float RELAY_CHANNEL_REVERSE_THRESHOLD = 0.01f;
 constexpr bool RELAY_GPIO_OUTPUTS_ENABLED = true;
-constexpr uint32_t TRACK_RELAY_DIRECTION_DWELL_MS = 300;
-constexpr float TRACK_RELAY_ZERO_THRESHOLD = 0.01f;
 
 // Параметры программного управления щёткой.
 // Времена реверса предварительные, не заменяют подтверждение остановки двигателя.
