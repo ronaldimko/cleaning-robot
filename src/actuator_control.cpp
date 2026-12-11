@@ -44,7 +44,9 @@ float ActuatorController::approach(float current, float target,
 // чтобы SSR4 мог выбрать направление до появления ненулевого PWM.
 ActuatorCommand ActuatorController::makeCommand(bool valid,
                                                 float requested) const {
-    const float boundedSpeed = constrain(currentSpeed_, 0.0f, 1.0f);
+    const float boundedSpeed = currentSpeed_ < 0.0f ? 0.0f
+                               : currentSpeed_ > 1.0f ? 1.0f
+                               : currentSpeed_;
     const uint8_t pwm = static_cast<uint8_t>(boundedSpeed * 255.0f + 0.5f);
 
     uint8_t rpwm = 0;
