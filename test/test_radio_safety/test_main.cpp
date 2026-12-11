@@ -104,7 +104,7 @@ void test_non_finite_and_out_of_range_values_are_rejected() {
     RadioSafetySupervisor safety;
     RadioSafetyStatus status = safety.update(NAN, 0, 0, 0, true, true, 0);
     TEST_ASSERT_FALSE(status.armed);
-    TEST_ASSERT_EQUAL(static_cast<int>(RadioSafetyState::WAIT_FOR_NEUTRAL),
+    TEST_ASSERT_EQUAL(static_cast<int>(RadioSafetyState::WAIT_FOR_VALID_INPUTS),
                       static_cast<int>(status.state));
 
     status = safety.update(0, 0, 0, 1.1f, true, true, 100);
