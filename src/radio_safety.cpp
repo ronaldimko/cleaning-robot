@@ -48,9 +48,8 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
     }
 
     if (!inputsValid) {
-        // При самом первом включении ожидаем появления валидных PWM,
-        // но после уже разрешённого управления потеря сигнала блокирует выходы.
-        state_ = startupPending_
+        // Любая потеря валидных PWM немедленно блокирует выходы.
+        state_ = (state_ == RadioSafetyState::WAIT_FOR_VALID_INPUTS)
                      ? RadioSafetyState::WAIT_FOR_VALID_INPUTS
                      : RadioSafetyState::SIGNAL_LOST;
         neutralTimerActive_ = false;
@@ -60,17 +59,8 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
 
     result.neutral = allNeutral(ch1, ch2, ch3, ch4);
 
-    // Первый запуск: как только загружена калибровка и получены
-    // корректные PWM всех каналов, разрешаем управление без ожидания нейтрали.
-    // После этого потеря сигнала или ручной reset требуют повторного подтверждения.
-    if (startupPending_) {
-        startupPending_ = false;
-        state_ = RadioSafetyState::ARMED;
-        result.state = state_;
-        result.armed = true;
-        return result;
-    }
-
+    // И при включении, и после потери сигнала/сброса требуется
+    // непрерывно удерживать все каналы в нейтрали заданное время.
     // После ARM обычное движение органов управления разрешено.
     // Только потеря валидного сигнала выше переводит систему в SIGNAL_LOST.
     if (state_ == RadioSafetyState::ARMED) {
@@ -104,9 +94,7 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
 }
 
 void RadioSafetySupervisor::reset() {
-    // Программный reset (например, изменение калибровки) не считается
-    // первым запуском: после него повторно требуется нейтраль.
-    startupPending_ = false;
+    // После любого сброса повторное разрешение возможно только через нейтраль.
     state_ = RadioSafetyState::WAIT_FOR_VALID_INPUTS;
     neutralSinceMs_ = 0;
     neutralTimerActive_ = false;
