@@ -21,7 +21,7 @@ class RadioCalibration {
 public:
     bool load();
     bool save();
-    void reset();
+    bool reset(); // false, если не удалось очистить NVS; RAM очищается в любом случае.
 
     bool setCenters(const uint16_t centers[4]);
     bool beginRangeCapture();
