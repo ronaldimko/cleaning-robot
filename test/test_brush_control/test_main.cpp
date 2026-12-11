@@ -134,6 +134,33 @@ void test_brush_reverse_request_requires_neutral_deadband() {
     TEST_ASSERT_FALSE(cmd.reverse);
 }
 
+
+void test_invalid_input_clears_saved_reverse_direction() {
+    BrushController brush(10.0f, 100, 50);
+    brush.update(0.0f, 0, true);
+    BrushCommand cmd = brush.update(-0.7f, 10, true);
+    cmd = brush.update(-0.7f, 110, true);
+    TEST_ASSERT_TRUE(cmd.reverse);
+
+    cmd = brush.update(-0.7f, 120, false);
+    TEST_ASSERT_FALSE(cmd.valid);
+    TEST_ASSERT_FALSE(cmd.reverse);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+}
+
+void test_reset_clears_direction_to_match_inactive_ssr3() {
+    BrushController brush(10.0f, 100, 50);
+    brush.update(0.0f, 0, true);
+    BrushCommand cmd = brush.update(-0.7f, 10, true);
+    cmd = brush.update(-0.7f, 110, true);
+    TEST_ASSERT_TRUE(cmd.reverse);
+
+    brush.reset();
+    cmd = brush.update(0.0f, 120, true);
+    TEST_ASSERT_FALSE(cmd.reverse);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -149,5 +176,7 @@ int main(int, char**) {
     RUN_TEST(test_non_finite_and_out_of_range_inputs_are_rejected);
     RUN_TEST(test_speed_is_ramped);
     RUN_TEST(test_brush_reverse_request_requires_neutral_deadband);
+    RUN_TEST(test_invalid_input_clears_saved_reverse_direction);
+    RUN_TEST(test_reset_clears_direction_to_match_inactive_ssr3);
     return UNITY_END();
 }
