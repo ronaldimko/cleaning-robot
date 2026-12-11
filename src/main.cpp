@@ -28,9 +28,11 @@ ActuatorController actuatorController(Config::ACTUATOR_SLEW_PER_SECOND,
 RadioSafetySupervisor radioSafety(Config::RADIO_ARM_NEUTRAL_THRESHOLD,
                                   Config::RADIO_ARM_NEUTRAL_HOLD_MS);
 RelayController relayController(
-    Pins::RELAY_LEFT_REVERSE, Pins::RELAY_RIGHT_REVERSE, Pins::RELAY_BRUSH_REVERSE,
+    Pins::RELAY_LEFT_REVERSE, Pins::RELAY_RIGHT_REVERSE,
+    Pins::RELAY_BRUSH_REVERSE, Pins::RELAY_ACTUATOR_REVERSE,
     Config::RELAY_LEFT_ACTIVE_LOW, Config::RELAY_RIGHT_ACTIVE_LOW,
-    Config::RELAY_BRUSH_ACTIVE_LOW, Config::RELAY_GPIO_OUTPUTS_ENABLED,
+    Config::RELAY_BRUSH_ACTIVE_LOW, Config::RELAY_ACTUATOR_ACTIVE_LOW,
+    Config::RELAY_GPIO_OUTPUTS_ENABLED,
     Config::TRACK_RELAY_DIRECTION_DWELL_MS, Config::TRACK_RELAY_ZERO_THRESHOLD);
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
@@ -40,7 +42,7 @@ size_t commandLength = 0;
 void releasePowerStagePins() {
     // Выходы силовой части остаются высокоомными на этапе настройки радиоканалов.
     // Аппаратные цепи должны независимо обеспечивать безопасное состояние.
-    // SSR1-SSR3 are initialized separately by RelayController.begin().
+    // SSR1-SSR4 are initialized separately by RelayController.begin().
     pinMode(Pins::ACTUATOR_RPWM, INPUT);
     pinMode(Pins::ACTUATOR_LPWM, INPUT);
     pinMode(Pins::ACTUATOR_ENABLE, INPUT);
@@ -409,7 +411,7 @@ void setup() {
     Serial.println("Гусеничная платформа: калибровка радиоуправления MC8RE-V2");
     Serial.println("CH1 GPIO34 | CH2 GPIO35 | CH3 GPIO32 | CH4 GPIO33");
     Serial.println("Нормализованные значения доступны только после успешной калибровки.");
-    Serial.println("SSR1 GPIO16, SSR2 GPIO17, SSR3 GPIO13: GPIO outputs initialized inactive.");
+    Serial.println("SSR1 GPIO16, SSR2 GPIO17, SSR3 GPIO13, SSR4 GPIO23: outputs initialized inactive.");
     Serial.println("DAC outputs and actuator bridge remain disabled.");
     Serial.println("Общая блокировка: калибровка + все CH1-CH4 валидны + нейтраль 1500 мс.");
     Serial.println("CH4 -> расчёт BTS7960 заблокирован до проверки концевиков.");
@@ -457,6 +459,8 @@ void loop() {
         driveTarget.left, driveTarget.right,
         drive.left, drive.right,
         brush.reverse,
+        actuatorInput.valid && actuatorInput.value < -Config::ACTUATOR_ACTIVATION_THRESHOLD,
+        Config::ACTUATOR_LIMITS_CONFIGURED && Config::ACTUATOR_OUTPUTS_ENABLED && actuator.valid,
         allCalibratedInputsValid && driveTarget.valid && brush.valid,
         globalPermit,
         nowMs);
@@ -500,6 +504,8 @@ void loop() {
         Serial.print(relayState.rightReverse ? "ACTIVE" : "INACTIVE");
         Serial.print(" SSR3_GPIO13=");
         Serial.print(relayState.brushReverse ? "ACTIVE" : "INACTIVE");
+        Serial.print(" SSR4_GPIO23=");
+        Serial.print(relayState.actuatorReverse ? "ACTIVE" : "INACTIVE");
         Serial.print(" LEFT_DRIVE_GATE=");
         Serial.print(relayState.leftDirectionReady ? "READY" : "BLOCKED");
         Serial.print(" RIGHT_DRIVE_GATE=");
