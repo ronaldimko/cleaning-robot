@@ -462,7 +462,7 @@ void loop() {
 
     const RelayRequests relayRequests = mapRelayRequests(
         steering.value, throttle.value,
-        brush.reverse, actuator.lpwm > 0,
+        brush.reverse, actuator.direction < 0,
         allCalibratedInputsValid && driveTarget.valid && brush.valid && actuatorInput.valid,
         globalPermit,
         actuatorRelayAllowed,
