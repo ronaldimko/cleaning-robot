@@ -95,6 +95,21 @@ void test_stick_movement_does_not_disarm_after_arming() {
                       static_cast<int>(status.state));
 }
 
+
+void test_valid_non_neutral_inputs_report_wait_for_neutral_after_signal_loss() {
+    RadioSafetySupervisor safety(0.08f, 100);
+    RadioSafetyStatus status = safety.update(0,0,0,0,false,true,0);
+    TEST_ASSERT_EQUAL(static_cast<int>(RadioSafetyState::SIGNAL_LOST),
+                      static_cast<int>(status.state));
+
+    status = safety.update(0,0,-1.0f,-0.998f,true,true,100);
+    TEST_ASSERT_FALSE(status.armed);
+    TEST_ASSERT_TRUE(status.inputsValid);
+    TEST_ASSERT_FALSE(status.neutral);
+    TEST_ASSERT_EQUAL(static_cast<int>(RadioSafetyState::WAIT_FOR_NEUTRAL),
+                      static_cast<int>(status.state));
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -108,5 +123,6 @@ int main(int, char**) {
     RUN_TEST(test_non_finite_and_out_of_range_values_are_rejected);
     RUN_TEST(test_all_channels_participate_in_neutral_check);
     RUN_TEST(test_stick_movement_does_not_disarm_after_arming);
+    RUN_TEST(test_valid_non_neutral_inputs_report_wait_for_neutral_after_signal_loss);
     return UNITY_END();
 }
