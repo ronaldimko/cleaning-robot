@@ -592,6 +592,8 @@ void setup() {
                        ? "BENCH MODE: only SSR1-SSR3 enabled; actuator PWM outputs stay INPUT."
                        : "NORMAL MODE: SSR4 remains unused.");
     Serial.println("MCP4725 connected: I2C0 0x60 LEFT, 0x61 RIGHT; I2C1 0x60 BRUSH.");
+    Serial.println("IMPORTANT: with MCP4725 VCC=5V, use bidirectional I2C level shifter: ESP32 side 3.3V.");
+    Serial.println("Never connect 5V-pulled SDA/SCL directly to ESP32 GPIO.");
     Serial.println("Radio-to-DAC control is NOT enabled yet; use 'dac ...' commands for meter tests.");
     Serial.println("Actuator bridge PWM/ENABLE remains disabled; GPIO25/26/27 stay INPUT.");
     Serial.println("Старт: ARM сразу после загрузки калибровки и первого валидного PWM CH1-CH4.");
