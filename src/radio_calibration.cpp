@@ -32,6 +32,11 @@ bool RadioCalibration::validateAxis(const AxisCalibration& axis) const {
 }
 
 bool RadioCalibration::load() {
+    // При неудачной загрузке не оставлять готовыми старые параметры.
+    ready_ = false;
+    centersSet_ = false;
+    rangeCapturing_ = false;
+
     Preferences preferences;
     if (!preferences.begin("radioCal", true)) {
         ready_ = false;
@@ -113,10 +118,12 @@ bool RadioCalibration::save() {
     return success;
 }
 
-void RadioCalibration::reset() {
+bool RadioCalibration::reset() {
+    // Сначала очистить NVS; независимо от результата сбросить RAM-состояние.
+    bool nvsCleared = false;
     Preferences preferences;
     if (preferences.begin("radioCal", false)) {
-        preferences.clear();
+        nvsCleared = preferences.clear();
         preferences.end();
     }
 
@@ -129,6 +136,7 @@ void RadioCalibration::reset() {
     rangeCapturing_ = false;
     ready_ = false;
     centersSet_ = false;
+    return nvsCleared;
 }
 
 bool RadioCalibration::setCenters(const uint16_t centers[4]) {
@@ -214,9 +222,11 @@ bool RadioCalibration::setDeadband(uint8_t channelIndex, float deadband) {
         return false;
     }
 
+    const float previousDeadband = axes_[channelIndex].deadband;
     axes_[channelIndex].deadband = deadband;
     if (ready_ && !validateAxis(axes_[channelIndex])) {
-        ready_ = false;
+        // Не оставлять объект с изменённым, но недействительным параметром.
+        axes_[channelIndex].deadband = previousDeadband;
         return false;
     }
     return true;
