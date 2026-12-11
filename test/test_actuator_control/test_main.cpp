@@ -154,6 +154,19 @@ void test_non_finite_and_out_of_range_commands_are_rejected() {
     TEST_ASSERT_FALSE(cmd.valid);
 }
 
+
+void test_global_safety_blocks_actuator_without_misreporting_signal_loss() {
+    ActuatorController controller(10.0f, 100);
+    const ActuatorCommand cmd =
+        controller.update(-0.8f, 100, true, true, false, false, false);
+    TEST_ASSERT_FALSE(cmd.valid);
+    TEST_ASSERT_EQUAL_UINT8(0, cmd.rpwm);
+    TEST_ASSERT_EQUAL_UINT8(0, cmd.lpwm);
+    TEST_ASSERT_EQUAL_INT(0, cmd.direction);
+    TEST_ASSERT_EQUAL(static_cast<int>(ActuatorState::BLOCKED_GLOBAL_SAFETY),
+                      static_cast<int>(cmd.state));
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -171,5 +184,6 @@ int main(int, char**) {
     RUN_TEST(test_direction_change_has_zero_output_deadtime);
     RUN_TEST(test_speed_command_is_ramped);
     RUN_TEST(test_non_finite_and_out_of_range_commands_are_rejected);
+    RUN_TEST(test_global_safety_blocks_actuator_without_misreporting_signal_loss);
     return UNITY_END();
 }
