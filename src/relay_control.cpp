@@ -12,21 +12,29 @@ RelayController::RelayController(uint8_t ch1Pin, uint8_t ch2Pin,
       outputsEnabled_(outputsEnabled) {}
 
 void RelayController::writeRelay(uint8_t index, bool active) {
-    if (index >= 4) return;
-    const bool energized = outputsEnabled_ && active;
+    if (index >= RELAY_COUNT) {
+        return;
+    }
+
+    const bool outputActive = outputsEnabled_ && active;
     const uint8_t inactiveLevel = activeLow_[index] ? HIGH : LOW;
     const uint8_t activeLevel = activeLow_[index] ? LOW : HIGH;
-    digitalWrite(pins_[index], energized ? activeLevel : inactiveLevel);
+
+    digitalWrite(pins_[index], outputActive ? activeLevel : inactiveLevel);
 }
 
 void RelayController::begin() {
-    if (begun_) return;
+    if (begun_) {
+        return;
+    }
 
-    // Preload inactive latches before enabling output mode.
-    for (uint8_t i = 0; i < 4; ++i) {
+    // Сначала выставить уровень OFF в выходном регистре, затем включить OUTPUT.
+    // Аппаратные подтяжки всё равно нужны на время reset/boot ESP32.
+    for (uint8_t i = 0; i < RELAY_COUNT; ++i) {
         digitalWrite(pins_[i], activeLow_[i] ? HIGH : LOW);
     }
-    for (uint8_t i = 0; i < 4; ++i) {
+
+    for (uint8_t i = 0; i < RELAY_COUNT; ++i) {
         pinMode(pins_[i], OUTPUT);
     }
 
@@ -35,6 +43,8 @@ void RelayController::begin() {
 }
 
 RelayOutputState RelayController::update(const RelayRequests& requests) {
+    // Не принимать команды до инициализации, при общей блокировке
+    // или если физические релейные выходы отключены в конфигурации.
     if (!begun_ || !outputsEnabled_ || !requests.permitted) {
         forceInactive();
         return state_;
@@ -50,6 +60,7 @@ RelayOutputState RelayController::update(const RelayRequests& requests) {
     writeRelay(1, state_.ch2Reverse);
     writeRelay(2, state_.ch3Reverse);
     writeRelay(3, state_.ch4Reverse);
+
     return state_;
 }
 
@@ -60,10 +71,12 @@ void RelayController::forceInactive() {
     state_.ch4Reverse = false;
     state_.enabled = false;
 
-    if (begun_) {
-        for (uint8_t i = 0; i < 4; ++i) {
-            writeRelay(i, false);
-        }
+    if (!begun_) {
+        return;
+    }
+
+    for (uint8_t i = 0; i < RELAY_COUNT; ++i) {
+        writeRelay(i, false);
     }
 }
 
