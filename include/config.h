@@ -23,16 +23,14 @@ constexpr uint32_t RADIO_ARM_NEUTRAL_HOLD_MS = 1500;
 // Значение подлежит настройке после испытаний с конкретными контроллерами.
 constexpr float DRIVE_SLEW_PER_SECOND = 0.8f;
 
-// Стендовая конфигурация: разрешить управление входами четырёхканального
-// релейного модуля от GPIO16/17/13/23. Проверить отсутствие срабатывания
-// при старте и соответствие полярности по индикаторам конкретной платы.
+// Стендовая конфигурация: используются только три релейных выхода SSR1–SSR3
+// на GPIO16/17/13. SSR4/GPIO23 исключён из логики.
 constexpr bool BENCH_TEST_MODE = true;
 // По первому стендовому наблюдению входы платы активны по LOW.
 // Подтвердить по индикаторам каждого канала; при несовпадении изменить отдельно.
 constexpr bool RELAY_CH1_ACTIVE_LOW = true;
 constexpr bool RELAY_CH2_ACTIVE_LOW = true;
 constexpr bool RELAY_CH3_ACTIVE_LOW = true;
-constexpr bool RELAY_CH4_ACTIVE_LOW = true;
 constexpr float RELAY_CHANNEL_REVERSE_THRESHOLD = 0.01f;
 constexpr bool RELAY_GPIO_OUTPUTS_ENABLED = true;
 
