@@ -1,26 +1,48 @@
 #include <unity.h>
 #include "relay_mapping.h"
+#include "drive_control.h"
 #include "../../src/relay_mapping.cpp"
+#include "../../src/drive_control.cpp"
 
 #include <math.h>
 
-void test_three_relay_outputs_follow_channels_one_to_three() {
-    RelayRequests r = mapRelayRequests(-0.6f, 0.0f, false,
-                                       true, true, 0.01f);
-    TEST_ASSERT_TRUE(r.permitted);
-    TEST_ASSERT_TRUE(r.ch1Reverse);
-    TEST_ASSERT_FALSE(r.ch2Reverse);
-    TEST_ASSERT_FALSE(r.ch3Reverse);
-
-    r = mapRelayRequests(0.0f, -0.7f, false,
-                         true, true, 0.01f);
+void test_relay_directions_follow_mixed_left_and_right_track_commands() {
+    // Поворот на месте вправо: левая гусеница вперёд, правая назад.
+    DriveCommand turnRight = DriveMixer::mix(0.0f, 1.0f);
+    TEST_ASSERT_TRUE(turnRight.valid);
+    RelayRequests r = mapRelayRequests(turnRight.left, turnRight.right,
+                                       false, true, true, 0.01f);
     TEST_ASSERT_FALSE(r.ch1Reverse);
     TEST_ASSERT_TRUE(r.ch2Reverse);
-    TEST_ASSERT_FALSE(r.ch3Reverse);
 
-    r = mapRelayRequests(0.0f, 0.0f, true,
-                         true, true, 0.01f);
+    // Поворот на месте влево: левая назад, правая вперёд.
+    DriveCommand turnLeft = DriveMixer::mix(0.0f, -1.0f);
+    r = mapRelayRequests(turnLeft.left, turnLeft.right,
+                         false, true, true, 0.01f);
+    TEST_ASSERT_TRUE(r.ch1Reverse);
+    TEST_ASSERT_FALSE(r.ch2Reverse);
+
+    // Движение вперёд по дуге: обе гусеницы вперёд, реверс не нужен.
+    DriveCommand forwardArc = DriveMixer::mix(0.7f, 0.2f);
+    r = mapRelayRequests(forwardArc.left, forwardArc.right,
+                         false, true, true, 0.01f);
+    TEST_ASSERT_FALSE(r.ch1Reverse);
+    TEST_ASSERT_FALSE(r.ch2Reverse);
+
+    // Движение назад по дуге: обе гусеницы назад, включаются оба реле реверса.
+    DriveCommand reverseArc = DriveMixer::mix(-0.7f, 0.2f);
+    r = mapRelayRequests(reverseArc.left, reverseArc.right,
+                         false, true, true, 0.01f);
+    TEST_ASSERT_TRUE(r.ch1Reverse);
+    TEST_ASSERT_TRUE(r.ch2Reverse);
+}
+
+void test_brush_reversal_is_independent() {
+    RelayRequests r = mapRelayRequests(0.5f, 0.5f, true,
+                                       true, true, 0.01f);
     TEST_ASSERT_TRUE(r.ch3Reverse);
+    TEST_ASSERT_FALSE(r.ch1Reverse);
+    TEST_ASSERT_FALSE(r.ch2Reverse);
 }
 
 void test_all_three_relays_are_blocked_on_invalid_input_or_missing_permit() {
@@ -65,7 +87,8 @@ void tearDown() {}
 
 int main(int, char**) {
     UNITY_BEGIN();
-    RUN_TEST(test_three_relay_outputs_follow_channels_one_to_three);
+    RUN_TEST(test_relay_directions_follow_mixed_left_and_right_track_commands);
+    RUN_TEST(test_brush_reversal_is_independent);
     RUN_TEST(test_all_three_relays_are_blocked_on_invalid_input_or_missing_permit);
     RUN_TEST(test_neutral_and_invalid_values_do_not_activate_relay_requests);
     return UNITY_END();
