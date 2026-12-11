@@ -20,10 +20,8 @@ RelayController::RelayController(uint8_t leftPin, uint8_t rightPin,
 
 void RelayController::writeRelay(uint8_t pin, bool reverse, bool activeLow) {
     const bool energized = outputsEnabled_ && reverse;
-    const uint8_t activeLevel = activeLow ? HIGH : HIGH; // GPIO logic level is selected below.
     const uint8_t inactiveLevel = activeLow ? HIGH : LOW;
     const uint8_t onLevel = activeLow ? LOW : HIGH;
-    (void)activeLevel;
     digitalWrite(pin, energized ? onLevel : inactiveLevel);
 }
 
