@@ -27,10 +27,12 @@ constexpr float DRIVE_SLEW_PER_SECOND = 0.8f;
 // релейного модуля от GPIO16/17/13/23. Проверить отсутствие срабатывания
 // при старте и соответствие полярности по индикаторам конкретной платы.
 constexpr bool BENCH_TEST_MODE = true;
-constexpr bool RELAY_CH1_ACTIVE_LOW = false;
-constexpr bool RELAY_CH2_ACTIVE_LOW = false;
-constexpr bool RELAY_CH3_ACTIVE_LOW = false;
-constexpr bool RELAY_CH4_ACTIVE_LOW = false;
+// По первому стендовому наблюдению входы платы активны по LOW.
+// Подтвердить по индикаторам каждого канала; при несовпадении изменить отдельно.
+constexpr bool RELAY_CH1_ACTIVE_LOW = true;
+constexpr bool RELAY_CH2_ACTIVE_LOW = true;
+constexpr bool RELAY_CH3_ACTIVE_LOW = true;
+constexpr bool RELAY_CH4_ACTIVE_LOW = true;
 constexpr float RELAY_CHANNEL_REVERSE_THRESHOLD = 0.01f;
 constexpr bool RELAY_GPIO_OUTPUTS_ENABLED = true;
 
