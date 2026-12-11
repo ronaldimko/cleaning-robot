@@ -22,7 +22,6 @@ RelayRequests mapRelayRequests(float ch1, float ch2,
     result.ch1Reverse = ch1 < -threshold;
     result.ch2Reverse = ch2 < -threshold;
     result.ch3Reverse = ch3Reverse;
-    result.ch4Allowed = ch4Allowed;
     result.ch4Reverse = ch4Allowed && ch4Reverse;
     return result;
 }
