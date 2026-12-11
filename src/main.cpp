@@ -42,6 +42,13 @@ RelayController relayController(
 Mcp4725Dac leftTrackDac;
 Mcp4725Dac rightTrackDac;
 Mcp4725Dac brushDac;
+bool dacDevicesReady = false;
+bool manualDacOverride = false;
+bool radioDacWasEnabled = false;
+uint32_t lastDacUpdateMs = 0;
+uint16_t lastLeftDacCode = 0;
+uint16_t lastRightDacCode = 0;
+uint16_t lastBrushDacCode = 0;
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 char commandBuffer[96];
@@ -226,6 +233,78 @@ bool initializeDacDevices() {
     return leftFound && rightFound && brushFound;
 }
 
+uint16_t speedToDacCode(float speed) {
+    if (!isfinite(speed)) {
+        return 0;
+    }
+    const float magnitude = constrain(fabsf(speed), 0.0f, 1.0f);
+    return static_cast<uint16_t>(lroundf(magnitude * 4095.0f));
+}
+
+bool writeAllDacsZero() {
+    const bool leftOk = leftTrackDac.writeRaw(0);
+    const bool rightOk = rightTrackDac.writeRaw(0);
+    const bool brushOk = brushDac.writeRaw(0);
+    lastLeftDacCode = 0;
+    lastRightDacCode = 0;
+    lastBrushDacCode = 0;
+    return leftOk && rightOk && brushOk;
+}
+
+bool updateRadioDacOutputs(const DriveCommand& drive,
+                           const BrushCommand& brush,
+                           bool permitted,
+                           uint32_t nowMs) {
+    // Ручные команды dac ... удерживают выбранные тестовые уровни,
+    // пока оператор явно не отправит "dac auto".
+    if (manualDacOverride) {
+        return true;
+    }
+
+    if (!permitted || !dacDevicesReady) {
+        // При первой блокировке после активного управления немедленно
+        // сбросить все три аналоговых задания в ноль.
+        if (radioDacWasEnabled) {
+            if (!writeAllDacsZero()) {
+                dacDevicesReady = false;
+                Serial.println("ОШИБКА: не удалось сбросить DAC при снятии разрешения.");
+            }
+            radioDacWasEnabled = false;
+        }
+        return dacDevicesReady;
+    }
+
+    // Ограничиваем частоту I2C-записей, чтобы не перегружать шины.
+    if (nowMs - lastDacUpdateMs < Config::DAC_UPDATE_INTERVAL_MS) {
+        return true;
+    }
+    lastDacUpdateMs = nowMs;
+
+    // Скорость задаётся модулем команды, направление выбирается SSR1/SSR2/SSR3.
+    const uint16_t leftCode = speedToDacCode(drive.left);
+    const uint16_t rightCode = speedToDacCode(drive.right);
+    const uint16_t brushCode = speedToDacCode(brush.speed);
+
+    const bool leftOk = leftTrackDac.writeRaw(leftCode);
+    const bool rightOk = rightTrackDac.writeRaw(rightCode);
+    const bool brushOk = brushDac.writeRaw(brushCode);
+
+    if (!leftOk || !rightOk || !brushOk) {
+        // При ошибке любой шины исключаем неполное/несогласованное управление.
+        writeAllDacsZero();
+        dacDevicesReady = false;
+        radioDacWasEnabled = false;
+        Serial.println("ОШИБКА записи DAC: все аналоговые задания сброшены; проверьте I2C.");
+        return false;
+    }
+
+    lastLeftDacCode = leftCode;
+    lastRightDacCode = rightCode;
+    lastBrushDacCode = brushCode;
+    radioDacWasEnabled = true;
+    return true;
+}
+
 bool writeDacCode(Mcp4725Dac& dac, const char* name, uint16_t code) {
     const bool ok = dac.writeRaw(code);
     Serial.print("DAC ");
@@ -240,13 +319,14 @@ bool writeDacCode(Mcp4725Dac& dac, const char* name, uint16_t code) {
 }
 
 void zeroAllDacsAtStartup() {
-    initializeDacDevices();
+    dacDevicesReady = initializeDacDevices();
 
     // Нулевой код записывается только в volatile DAC register.
     // EEPROM модуля не перезаписывается.
     const bool leftZero = leftTrackDac.writeRaw(0);
     const bool rightZero = rightTrackDac.writeRaw(0);
     const bool brushZero = brushDac.writeRaw(0);
+    dacDevicesReady = dacDevicesReady && leftZero && rightZero && brushZero;
 
     Serial.println("MCP4725 startup zero:");
     Serial.print("  LEFT: "); Serial.println(leftZero ? "OK" : "NO ACK");
@@ -262,6 +342,8 @@ void printDacStatus() {
     Serial.println(rightTrackDac.probe() ? "ACK" : "NO ACK");
     Serial.print("  BRUSH I2C1 GPIO18/19 addr=0x60: ");
     Serial.println(brushDac.probe() ? "ACK" : "NO ACK");
+    dacDevicesReady = leftTrackDac.isReady() && rightTrackDac.isReady() &&
+                      brushDac.isReady();
 }
 
 bool writeNamedDac(const char* name, uint16_t code) {
@@ -360,6 +442,7 @@ void printHelp() {
     Serial.println("  dac right <0-4095>           - задать тестовый код правого DAC");
     Serial.println("  dac brush <0-4095>           - задать тестовый код DAC щётки");
     Serial.println("  dac all <0-4095>             - задать одинаковый тестовый код всем DAC");
+    Serial.println("  dac auto                     - вернуть автоматическое управление от CH1-CH3");
     Serial.println("ТЕСТ DAC: моторные контроллеры и двигатели должны быть физически отключены.");
     Serial.println();
     Serial.println("Порядок: cal center -> cal range start -> пройти полный ход каждого органа");
@@ -394,24 +477,32 @@ void handleCommand(const char* rawCommand) {
     }
 
     if (command.startsWith("dac ")) {
-        // Ручная проверка DAC выполняется только с отключёнными
-        // моторными контроллерами/двигателями. Снимаем разрешение радио.
-        disarmForCalibrationChange();
-
         if (command == "dac status") {
             initializeDacDevices();
             printDacStatus();
             return;
         }
 
+        // DAC-команды переведены в ручной тестовый режим.
+        // Сначала снять радиоуправление и обнулить все каналы, затем задать тестовый код.
+        manualDacOverride = true;
+        disarmForCalibrationChange();
+        initializeDacDevices();
+        writeAllDacsZero();
+
         if (command == "dac zero") {
-            initializeDacDevices();
-            const bool leftOk = writeDacCode(leftTrackDac, "LEFT", 0);
-            const bool rightOk = writeDacCode(rightTrackDac, "RIGHT", 0);
-            const bool brushOk = writeDacCode(brushDac, "BRUSH", 0);
-            Serial.println((leftOk && rightOk && brushOk)
-                               ? "Все DAC установлены в ноль."
-                               : "Не все DAC подтвердили запись; проверьте I2C.");
+            const bool ok = writeAllDacsZero();
+            Serial.println(ok ? "Все DAC установлены в ноль; ручной режим активен."
+                              : "Ошибка записи нуля в один или несколько DAC.");
+            return;
+        }
+
+        if (command == "dac auto") {
+            manualDacOverride = false;
+            dacDevicesReady = initializeDacDevices() && writeAllDacsZero();
+            Serial.println(dacDevicesReady
+                               ? "Автоматическое управление DAC от CH1-CH3 включено. Повторный ARM после нейтрали 250 мс."
+                               : "Автоматический режим не включён: проверьте все три MCP4725.");
             return;
         }
 
@@ -423,14 +514,13 @@ void handleCommand(const char* rawCommand) {
                 return;
             }
 
-            initializeDacDevices();
             const uint16_t code = static_cast<uint16_t>(requestedCode);
             if (strcmp(dacName, "all") == 0) {
                 const bool leftOk = writeDacCode(leftTrackDac, "LEFT", code);
                 const bool rightOk = writeDacCode(rightTrackDac, "RIGHT", code);
                 const bool brushOk = writeDacCode(brushDac, "BRUSH", code);
                 Serial.println((leftOk && rightOk && brushOk)
-                                   ? "Все три DAC записаны."
+                                   ? "Все три DAC записаны; ручной режим активен."
                                    : "Не все DAC подтвердили запись; проверьте I2C.");
             } else {
                 writeNamedDac(dacName, code);
@@ -438,7 +528,7 @@ void handleCommand(const char* rawCommand) {
             return;
         }
 
-        Serial.println("Команды: dac status | dac zero | dac left/right/brush <0..4095> | dac all <0..4095>");
+        Serial.println("Команды: dac status | dac zero | dac auto | dac left/right/brush <0..4095> | dac all <0..4095>");
         return;
     }
 
@@ -594,7 +684,7 @@ void setup() {
     Serial.println("MCP4725 connected: I2C0 0x60 LEFT, 0x61 RIGHT; I2C1 0x60 BRUSH.");
     Serial.println("IMPORTANT: with MCP4725 VCC=5V, use bidirectional I2C level shifter: ESP32 side 3.3V.");
     Serial.println("Never connect 5V-pulled SDA/SCL directly to ESP32 GPIO.");
-    Serial.println("Radio-to-DAC control is NOT enabled yet; use 'dac ...' commands for meter tests.");
+    Serial.println("Radio-to-DAC control: CH1/CH2 -> Tank Mixing -> LEFT/RIGHT DAC; CH3 -> BRUSH DAC.");
     Serial.println("Actuator bridge PWM/ENABLE remains disabled; GPIO25/26/27 stay INPUT.");
     Serial.println("Старт: ARM сразу после загрузки калибровки и первого валидного PWM CH1-CH4.");
     Serial.println("После потери сигнала/изменения калибровки повторный ARM только после нейтрали 250 мс.");
@@ -659,6 +749,14 @@ void printDiagnostics(const RadioSnapshot& snapshot,
     Serial.print(" SSR3_CH3_GPIO13=");
     Serial.print(relays.ch3Reverse ? "ACTIVE" : "INACTIVE");
     Serial.println(" SSR4_GPIO23=DISABLED");
+    Serial.print("DAC_CODES LEFT=");
+    Serial.print(lastLeftDacCode);
+    Serial.print(" RIGHT=");
+    Serial.print(lastRightDacCode);
+    Serial.print(" BRUSH=");
+    Serial.print(lastBrushDacCode);
+    Serial.print(" MODE=");
+    Serial.println(manualDacOverride ? "MANUAL" : (dacDevicesReady ? "RADIO/AUTO" : "DAC_FAULT"));
 
     Serial.print("BRUSH ");
     if (brush.valid) {
@@ -753,11 +851,16 @@ void loop() {
 
     // 5. Сформировать команды только для используемых реле SSR1–SSR3.
     // Радиоканал CH4 остаётся отдельным входом актуатора, но реле не включает.
+    const bool radioDacPermit =
+        allCalibratedInputsValid && globalPermit && drive.valid && brush.valid;
+    const bool dacOutputsHealthy =
+        updateRadioDacOutputs(drive, brush, radioDacPermit, nowMs);
+
     const RelayRequests relayRequests = mapRelayRequests(
         drive.left, drive.right,
         brush.reverse,
         allCalibratedInputsValid && drive.valid && brush.valid,
-        globalPermit,
+        globalPermit && dacOutputsHealthy,
         Config::RELAY_CHANNEL_REVERSE_THRESHOLD);
 
     const RelayOutputState relayState = relayController.update(relayRequests);
