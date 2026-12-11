@@ -61,7 +61,8 @@ ActuatorCommand ActuatorController::update(float channelValue,
                                            bool inputValid,
                                            bool limitsValid,
                                            bool extendLimitActive,
-                                           bool retractLimitActive) {
+                                           bool retractLimitActive,
+                                           bool controlPermitted) {
     if (!inputValid || !isfinite(channelValue) ||
         channelValue < -1.0f || channelValue > 1.0f) {
         reset();
@@ -72,6 +73,14 @@ ActuatorCommand ActuatorController::update(float channelValue,
     }
 
     const float requested = channelValue;
+    if (!controlPermitted) {
+        reset();
+        state_ = ActuatorState::BLOCKED_GLOBAL_SAFETY;
+        lastUpdateMs_ = nowMs;
+        initialized_ = true;
+        return makeCommand(false, requested);
+    }
+
     if (!limitsValid) {
         reset();
         state_ = ActuatorState::BLOCKED_LIMITS_NOT_CONFIGURED;
