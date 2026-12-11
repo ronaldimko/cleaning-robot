@@ -242,6 +242,22 @@ uint16_t speedToDacCode(float speed) {
     return static_cast<uint16_t>(lroundf(magnitude * 4095.0f));
 }
 
+uint16_t trackSpeedToDacCode(float speed) {
+    if (!isfinite(speed)) {
+        return 0;
+    }
+
+    const float magnitude = constrain(fabsf(speed), 0.0f, 1.0f);
+    const float threshold = Config::RELAY_CHANNEL_REVERSE_THRESHOLD;
+    if (magnitude <= threshold) {
+        return 0;
+    }
+
+    // Плавно масштабируем оставшийся диапазон 0..1 после порога.
+    const float effectiveSpeed = (magnitude - threshold) / (1.0f - threshold);
+    return static_cast<uint16_t>(lroundf(effectiveSpeed * 4095.0f));
+}
+
 bool writeAllDacsZero() {
     const bool leftOk = leftTrackDac.writeRaw(0);
     const bool rightOk = rightTrackDac.writeRaw(0);
@@ -282,8 +298,8 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
     lastDacUpdateMs = nowMs;
 
     // Скорость задаётся модулем команды, направление выбирается SSR1/SSR2/SSR3.
-    const uint16_t leftCode = speedToDacCode(drive.left);
-    const uint16_t rightCode = speedToDacCode(drive.right);
+    const uint16_t leftCode = trackSpeedToDacCode(drive.left);
+    const uint16_t rightCode = trackSpeedToDacCode(drive.right);
     const uint16_t brushCode = speedToDacCode(brush.speed);
 
     const bool leftOk = leftTrackDac.writeRaw(leftCode);
