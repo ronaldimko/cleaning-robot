@@ -703,7 +703,7 @@ void setup() {
     Serial.println("Never connect 5V-pulled SDA/SCL directly to ESP32 GPIO.");
     Serial.println("Radio-to-DAC control: CH1/CH2 -> Tank Mixing -> LEFT/RIGHT DAC; CH3 -> BRUSH DAC.");
     Serial.println("Actuator bridge PWM/ENABLE remains disabled; GPIO25/26/27 stay INPUT.");
-    Serial.println("Старт: ARM только после валидного PWM CH1-CH4 и устойчивой нейтрали 250 мс.");
+    Serial.println("Старт: ARM сразу после загрузки калибровки и появления валидных PWM CH1-CH4.");
     Serial.println("После потери сигнала/изменения калибровки повторный ARM только после нейтрали 250 мс.");
     Serial.println("SSR polarity: ACTIVE LOW (bench assumption); idle=HIGH, active=LOW.");
     Serial.println("Перед движением стиков проверьте, что при старте все SSR не активны.");
