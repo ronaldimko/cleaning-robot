@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include <Wire.h>
 
 #include "pins.h"
@@ -832,8 +833,8 @@ void loop() {
         allCalibratedInputsValid, radioCalibration.isReady(), nowMs);
 
     const bool globalPermit = safetyStatus.armed;
-    // 4. Рассчитать команды гусениц, щётки и актуатора. Физические DAC/H-мост
-    // остаются выключенными до завершения аппаратной проверки.
+    // 4. Рассчитать команды гусениц, щётки и актуатора. Физические DAC
+    // управляются от радио только при валидных входах и разрешении безопасности.
     const DriveCommand drive = driveController.update(
         throttle.value, steering.value, nowMs,
         allCalibratedInputsValid && globalPermit);
