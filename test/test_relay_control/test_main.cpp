@@ -1,25 +1,43 @@
 #include <unity.h>
-#include "relay_control.h"
-#include "../../src/relay_control.cpp"
+#include "relay_logic.h"
+#include "../../src/relay_logic.cpp"
 
-// The native tests exercise the pure state-transition logic. GPIO writes are
-// excluded from this suite and are verified separately on the low-voltage bench.
+#include <math.h>
 
-void test_track_reverse_waits_until_zero_and_deadtime() {
-    RelayController relay(16,17,13,false,false,false,true,300,0.01f);
-    // Native test does not call begin(), since begin() uses hardware GPIO.
-    // The update logic is tested after enabling the controller through test seam.
-    RelayOutputState s = relay.update(-0.6f,-0.6f,0.4f,0.4f,false,true,true,100);
-    TEST_ASSERT_FALSE(s.leftReverse);
-    TEST_ASSERT_FALSE(s.rightReverse);
-    TEST_ASSERT_FALSE(s.leftDirectionReady);
+void test_reverse_switch_waits_for_zero_then_deadtime() {
+    TrackRelayLogic logic;
+    TEST_ASSERT_FALSE(logic.update(-0.7f, 0.5f, 100, 300, 0.01f));
+    TEST_ASSERT_FALSE(logic.isReverse());
+    TEST_ASSERT_FALSE(logic.update(-0.7f, 0.005f, 110, 300, 0.01f));
+    TEST_ASSERT_TRUE(logic.isSwitching());
+    TEST_ASSERT_FALSE(logic.update(-0.7f, -0.1f, 200, 300, 0.01f));
+    TEST_ASSERT_FALSE(logic.isReverse());
+    TEST_ASSERT_TRUE(logic.update(-0.7f, -0.7f, 410, 300, 0.01f));
+    TEST_ASSERT_TRUE(logic.isReverse());
+    TEST_ASSERT_FALSE(logic.isSwitching());
 }
 
-void test_neutral_target_does_not_reset_direction_request() {
-    RelayController relay(16,17,13,false,false,false,true,100,0.01f);
-    RelayOutputState s = relay.update(0.0f,0.0f,0.0f,0.0f,false,true,true,0);
-    TEST_ASSERT_FALSE(s.leftReverse);
-    TEST_ASSERT_FALSE(s.rightReverse);
+void test_neutral_keeps_last_direction() {
+    TrackRelayLogic logic;
+    TEST_ASSERT_TRUE(logic.update(0.5f, 0.5f, 0, 300, 0.01f));
+    TEST_ASSERT_TRUE(logic.update(0.0f, 0.0f, 10, 300, 0.01f));
+    TEST_ASSERT_FALSE(logic.isReverse());
+}
+
+void test_cancel_pending_reverse_when_target_returns_to_current_direction() {
+    TrackRelayLogic logic;
+    logic.update(0.5f, 0.5f, 0, 300, 0.01f);
+    logic.update(-0.5f, 0.005f, 100, 300, 0.01f);
+    TEST_ASSERT_TRUE(logic.isSwitching());
+    TEST_ASSERT_TRUE(logic.update(0.5f, 0.0f, 150, 300, 0.01f));
+    TEST_ASSERT_FALSE(logic.isReverse());
+    TEST_ASSERT_FALSE(logic.isSwitching());
+}
+
+void test_bad_values_block_output() {
+    TrackRelayLogic logic;
+    TEST_ASSERT_FALSE(logic.update(NAN, 0.0f, 0, 300, 0.01f));
+    TEST_ASSERT_FALSE(logic.update(-0.5f, 1.5f, 10, 300, 0.01f));
 }
 
 void setUp() {}
@@ -27,7 +45,9 @@ void tearDown() {}
 
 int main(int, char**) {
     UNITY_BEGIN();
-    RUN_TEST(test_track_reverse_waits_until_zero_and_deadtime);
-    RUN_TEST(test_neutral_target_does_not_reset_direction_request);
+    RUN_TEST(test_reverse_switch_waits_for_zero_then_deadtime);
+    RUN_TEST(test_neutral_keeps_last_direction);
+    RUN_TEST(test_cancel_pending_reverse_when_target_returns_to_current_direction);
+    RUN_TEST(test_bad_values_block_output);
     return UNITY_END();
 }
