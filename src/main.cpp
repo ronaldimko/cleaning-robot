@@ -444,7 +444,6 @@ void loop() {
     const bool globalPermit = safetyStatus.armed;
     // 4. Рассчитать команды гусениц, щётки и актуатора. Физические DAC/H-мост
     // остаются выключенными до завершения аппаратной проверки.
-    const DriveCommand driveTarget = DriveMixer::mix(throttle.value, steering.value);
     const DriveCommand drive = driveController.update(
         throttle.value, steering.value, nowMs,
         allCalibratedInputsValid && globalPermit);
@@ -457,7 +456,8 @@ void loop() {
         actuatorInput.value, nowMs,
         allCalibratedInputsValid,
         Config::ACTUATOR_LIMITS_CONFIGURED,
-        false, false);
+        false, false,
+        globalPermit);
 
     const bool actuatorRelayAllowed =
         Config::ACTUATOR_LIMITS_CONFIGURED &&
@@ -470,7 +470,7 @@ void loop() {
     const RelayRequests relayRequests = mapRelayRequests(
         steering.value, throttle.value,
         brush.reverse, actuator.direction < 0,
-        allCalibratedInputsValid && driveTarget.valid && brush.valid && actuatorInput.valid,
+        allCalibratedInputsValid && brush.valid && actuatorInput.valid,
         globalPermit,
         actuatorRelayAllowed,
         Config::RELAY_CHANNEL_REVERSE_THRESHOLD);
@@ -558,6 +558,7 @@ void loop() {
             case ActuatorState::RAMP_DOWN: Serial.println("RAMP_DOWN"); break;
             case ActuatorState::DIRECTION_DEADTIME: Serial.println("DIRECTION_DEADTIME"); break;
             case ActuatorState::BLOCKED_SIGNAL: Serial.println("BLOCKED_SIGNAL"); break;
+            case ActuatorState::BLOCKED_GLOBAL_SAFETY: Serial.println("BLOCKED_GLOBAL_SAFETY"); break;
             case ActuatorState::BLOCKED_LIMITS_NOT_CONFIGURED: Serial.println("BLOCKED_LIMITS_NOT_CONFIGURED"); break;
             case ActuatorState::BLOCKED_LIMIT: Serial.println("BLOCKED_LIMIT"); break;
             case ActuatorState::FAULT_BOTH_LIMITS: Serial.println("FAULT_BOTH_LIMITS"); break;
