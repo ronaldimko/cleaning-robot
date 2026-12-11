@@ -28,10 +28,11 @@ constexpr float DRIVE_SLEW_PER_SECOND = 0.8f;
 // Релейные выходы реверса. По умолчанию SSR срабатывает от HIGH (3,3 В).
 // Если вход конкретного модуля активен LOW, изменить соответствующий флаг.
 // Электрическую совместимость входа SSR с 3,3 В проверить по маркировке/паспорту.
-constexpr bool RELAY_LEFT_ACTIVE_LOW = false;
-constexpr bool RELAY_RIGHT_ACTIVE_LOW = false;
-constexpr bool RELAY_BRUSH_ACTIVE_LOW = false;
-constexpr bool RELAY_ACTUATOR_ACTIVE_LOW = false;
+constexpr bool RELAY_CH1_ACTIVE_LOW = false;
+constexpr bool RELAY_CH2_ACTIVE_LOW = false;
+constexpr bool RELAY_CH3_ACTIVE_LOW = false;
+constexpr bool RELAY_CH4_ACTIVE_LOW = false;
+constexpr float RELAY_CHANNEL_REVERSE_THRESHOLD = 0.01f;
 constexpr bool RELAY_GPIO_OUTPUTS_ENABLED = true;
 constexpr uint32_t TRACK_RELAY_DIRECTION_DWELL_MS = 300;
 constexpr float TRACK_RELAY_ZERO_THRESHOLD = 0.01f;
