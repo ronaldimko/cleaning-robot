@@ -16,10 +16,10 @@ struct RelayRequests {
           ch3Reverse(false) {}
 };
 
-// SSR1/SSR2 получают направление по знаку CH1/CH2.
+// SSR1/SSR2 получают направление по знаку уже смешанных команд левой/правой гусеницы.
 // SSR3 получает реверс от BrushController после выдержки останова.
 // SSR4 полностью исключён из управляющей логики.
-RelayRequests mapRelayRequests(float ch1, float ch2,
+RelayRequests mapRelayRequests(float leftTrack, float rightTrack,
                                bool ch3Reverse,
                                bool inputsValid, bool controlPermitted,
                                float threshold);
