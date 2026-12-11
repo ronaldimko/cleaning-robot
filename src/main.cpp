@@ -433,11 +433,15 @@ void setup() {
     Serial.println("Нормализованные значения доступны только после успешной калибровки.");
     Serial.println("SSR1->CH1 GPIO16 | SSR2->CH2 GPIO17 | SSR3->CH3 GPIO13 | SSR4->CH4 GPIO23.");
     Serial.println(Config::RELAY_GPIO_OUTPUTS_ENABLED
-                       ? "SSR GPIO outputs enabled; polarity must match verified modules."
-                       : "SSR GPIO outputs DISABLED: pins remain INPUT until interface is verified.");
-    Serial.println("DAC outputs and actuator bridge remain disabled.");
+                       ? "SSR GPIO outputs ENABLED (bench): GPIO16/17/13/23."
+                       : "SSR GPIO outputs DISABLED: pins remain INPUT.");
+    Serial.println(Config::BENCH_TEST_MODE
+                       ? "BENCH MODE: SSR4 follows calibrated CH4; actuator PWM outputs stay INPUT."
+                       : "NORMAL MODE: SSR4 requires verified limits and actuator output enable.");
+    Serial.println("DAC outputs are calculation-only: MCP4725 writes are not implemented yet.");
+    Serial.println("Actuator bridge PWM/ENABLE remains disabled; GPIO25/26/27 stay INPUT.");
     Serial.println("Общая блокировка: калибровка + все CH1-CH4 валидны + нейтраль 1500 мс.");
-    Serial.println("CH4 -> расчёт BTS7960 заблокирован до проверки концевиков.");
+    Serial.println("Перед движением стиков проверьте, что при старте все SSR не активны.");
     Serial.println("Команда i2c scan ищет I2C-адреса, не записывая данные в DAC.");
     printHelp();
 }
@@ -590,17 +594,27 @@ void loop() {
         false, false,
         globalPermit);
 
-    const bool actuatorRelayAllowed =
-        Config::ACTUATOR_LIMITS_CONFIGURED &&
-        Config::ACTUATOR_OUTPUTS_ENABLED &&
-        actuator.valid;
+    // В стендовом режиме проверяем SSR4 отдельно от силового моста:
+    // направление берётся непосредственно из откалиброванного CH4.
+    // GPIO25/26/27 остаются INPUT, поэтому BTS7960 не получает PWM/ENABLE.
+    const bool benchCh4Reverse =
+        Config::BENCH_TEST_MODE &&
+        actuatorInput.valid &&
+        actuatorInput.value < -Config::ACTUATOR_ACTIVATION_THRESHOLD;
+    const bool actuatorRelayAllowed = Config::BENCH_TEST_MODE
+        ? actuatorInput.valid
+        : (Config::ACTUATOR_LIMITS_CONFIGURED &&
+           Config::ACTUATOR_OUTPUTS_ENABLED &&
+           actuator.valid);
+    const bool ch4ReverseRequest = Config::BENCH_TEST_MODE
+        ? benchCh4Reverse
+        : (actuator.direction < 0);
 
     // 5. Сформировать четыре независимых запроса SSR1–SSR4.
-    // CH4-реле дополнительно разрешается только после настройки концевиков
-    // и явного включения актуаторного силового выхода в конфигурации.
+    // SSR4 в стендовом режиме проверяется без разрешения PWM актуатора.
     const RelayRequests relayRequests = mapRelayRequests(
         steering.value, throttle.value,
-        brush.reverse, actuator.direction < 0,
+        brush.reverse, ch4ReverseRequest,
         allCalibratedInputsValid && brush.valid && actuatorInput.valid,
         globalPermit,
         actuatorRelayAllowed,
