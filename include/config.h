@@ -19,8 +19,8 @@ constexpr float RADIO_DEFAULT_DEADBAND = 0.04f;
 // Общая программная блокировка всех команд до устойчивой нейтрали CH1-CH4.
 // Не заменяет аппаратный аварийный останов и RF FailSafe по SBUS.
 constexpr float RADIO_ARM_NEUTRAL_THRESHOLD = 0.08f;
-// Короткое подтверждение нейтрали после запуска/потери сигнала.
-constexpr uint32_t RADIO_ARM_NEUTRAL_HOLD_MS = 250;
+// Подтверждение устойчивой нейтрали при старте и после потери сигнала.
+constexpr uint32_t RADIO_ARM_NEUTRAL_HOLD_MS = 1000;
 
 // Предварительная скорость изменения нормализованной команды гусениц.
 // Значение подлежит настройке после испытаний с конкретными контроллерами.
@@ -35,7 +35,9 @@ constexpr bool BENCH_TEST_MODE = true;
 constexpr bool RELAY_CH1_ACTIVE_LOW = true;
 constexpr bool RELAY_CH2_ACTIVE_LOW = true;
 constexpr bool RELAY_CH3_ACTIVE_LOW = true;
-constexpr float RELAY_CHANNEL_REVERSE_THRESHOLD = 0.01f;
+// Порог реверса гусениц согласован с программным порогом их DAC,
+ // чтобы небольшие колебания около нейтрали не переключали SSR.
+constexpr float RELAY_CHANNEL_REVERSE_THRESHOLD = 0.08f;
 constexpr bool RELAY_GPIO_OUTPUTS_ENABLED = true;
 
 // Параметры программного управления щёткой.
