@@ -2,13 +2,11 @@
 
 #include <Arduino.h>
 
-RelayController::RelayController(uint8_t ch1Pin, uint8_t ch2Pin,
-                                 uint8_t ch3Pin, uint8_t ch4Pin,
+RelayController::RelayController(uint8_t ch1Pin, uint8_t ch2Pin, uint8_t ch3Pin,
                                  bool ch1ActiveLow, bool ch2ActiveLow,
-                                 bool ch3ActiveLow, bool ch4ActiveLow,
-                                 bool outputsEnabled)
-    : pins_{ch1Pin, ch2Pin, ch3Pin, ch4Pin},
-      activeLow_{ch1ActiveLow, ch2ActiveLow, ch3ActiveLow, ch4ActiveLow},
+                                 bool ch3ActiveLow, bool outputsEnabled)
+    : pins_{ch1Pin, ch2Pin, ch3Pin},
+      activeLow_{ch1ActiveLow, ch2ActiveLow, ch3ActiveLow},
       outputsEnabled_(outputsEnabled) {}
 
 void RelayController::writeRelay(uint8_t index, bool active) {
@@ -61,13 +59,11 @@ RelayOutputState RelayController::update(const RelayRequests& requests) {
     state_.ch1Reverse = requests.ch1Reverse;
     state_.ch2Reverse = requests.ch2Reverse;
     state_.ch3Reverse = requests.ch3Reverse;
-    state_.ch4Reverse = requests.ch4Reverse;
     state_.outputsPermitted = true;
 
     writeRelay(0, state_.ch1Reverse);
     writeRelay(1, state_.ch2Reverse);
     writeRelay(2, state_.ch3Reverse);
-    writeRelay(3, state_.ch4Reverse);
     return state_;
 }
 
