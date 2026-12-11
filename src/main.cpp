@@ -320,8 +320,12 @@ void handleCommand(const char* rawCommand) {
 
     if (command == "cal reset") {
         disarmForCalibrationChange();
-        radioCalibration.reset();
-        Serial.println("Калибровка удалена из NVS. До повторной настройки каналы имеют статус UNCAL.");
+        const bool nvsCleared = radioCalibration.reset();
+        if (nvsCleared) {
+            Serial.println("Калибровка удалена из NVS и из оперативной памяти.");
+        } else {
+            Serial.println("ВНИМАНИЕ: калибровка очищена из RAM, но очистка NVS не подтверждена.");
+        }
         return;
     }
 
