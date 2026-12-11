@@ -29,15 +29,16 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
                                                  uint32_t nowMs) {
     RadioSafetyStatus result;
 
-    const bool valid = allPwmChannelsValid && calibrationReady &&
-                       isfinite(ch1) && isfinite(ch2) &&
-                       isfinite(ch3) && isfinite(ch4) &&
-                       ch1 >= -1.0f && ch1 <= 1.0f &&
-                       ch2 >= -1.0f && ch2 <= 1.0f &&
-                       ch3 >= -1.0f && ch3 <= 1.0f &&
-                       ch4 >= -1.0f && ch4 <= 1.0f;
+    const bool valuesInRange =
+        isfinite(ch1) && isfinite(ch2) && isfinite(ch3) && isfinite(ch4) &&
+        ch1 >= -1.0f && ch1 <= 1.0f &&
+        ch2 >= -1.0f && ch2 <= 1.0f &&
+        ch3 >= -1.0f && ch3 <= 1.0f &&
+        ch4 >= -1.0f && ch4 <= 1.0f;
 
-    result.inputsValid = valid;
+    const bool inputsValid =
+        allPwmChannelsValid && calibrationReady && valuesInRange;
+    result.inputsValid = inputsValid;
 
     if (!calibrationReady) {
         state_ = RadioSafetyState::WAIT_FOR_VALID_INPUTS;
@@ -46,7 +47,8 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
         return result;
     }
 
-    if (!valid) {
+    if (!inputsValid) {
+        // Любой потерянный/недопустимый канал снимает разрешение.
         state_ = RadioSafetyState::SIGNAL_LOST;
         neutralTimerActive_ = false;
         result.state = state_;
@@ -55,8 +57,8 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
 
     result.neutral = allNeutral(ch1, ch2, ch3, ch4);
 
-    // Once armed, normal stick movement is permitted. Only an invalid input
-    // above disarms the system; recovery still requires a fresh neutral hold.
+    // После ARM обычное движение органов управления разрешено.
+    // Только потеря валидного сигнала выше переводит систему в SIGNAL_LOST.
     if (state_ == RadioSafetyState::ARMED) {
         result.state = state_;
         result.armed = true;
@@ -64,8 +66,7 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
     }
 
     if (!result.neutral) {
-        // PWM and calibration are valid, but one or more controls are not
-        // centered. This is not a live signal-loss condition: wait for neutral.
+        // Каналы исправны, но стартовая нейтраль ещё не установлена.
         neutralTimerActive_ = false;
         state_ = RadioSafetyState::WAIT_FOR_NEUTRAL;
         result.state = state_;
