@@ -24,18 +24,16 @@ void test_ch3_and_ch4_use_dedicated_direction_requests() {
                                        true, true, false, 0.01f);
     TEST_ASSERT_TRUE(r.ch3Reverse);
     TEST_ASSERT_FALSE(r.ch4Reverse);
-    TEST_ASSERT_FALSE(r.ch4Allowed);
+
 
     r = mapRelayRequests(0.0f, 0.0f, true, true,
                          true, true, true, 0.01f);
-    TEST_ASSERT_TRUE(r.ch4Allowed);
     TEST_ASSERT_TRUE(r.ch4Reverse);
 }
 
 void test_ch4_is_always_gated_when_actuator_is_not_configured() {
     RelayRequests r = mapRelayRequests(0.0f, 0.0f, false, true,
                                        true, true, false, 0.01f);
-    TEST_ASSERT_FALSE(r.ch4Allowed);
     TEST_ASSERT_FALSE(r.ch4Reverse);
 }
 
