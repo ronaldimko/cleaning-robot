@@ -415,10 +415,13 @@ void pollSerialCommands() {
 
 void setup() {
     releasePowerStagePins();
+
+    // Как можно раньше выставить безопасный неактивный уровень SSR.
+    // При active-LOW он равен HIGH; сначала загружается уровень, затем OUTPUT.
+    relayController.begin();
+
     Serial.begin(Config::SERIAL_BAUD);
     delay(150);
-
-    relayController.begin();
     radioInput.begin();
 
     if (radioCalibration.load()) {
@@ -441,6 +444,7 @@ void setup() {
     Serial.println("DAC outputs are calculation-only: MCP4725 writes are not implemented yet.");
     Serial.println("Actuator bridge PWM/ENABLE remains disabled; GPIO25/26/27 stay INPUT.");
     Serial.println("Общая блокировка: калибровка + все CH1-CH4 валидны + нейтраль 1500 мс.");
+    Serial.println("SSR polarity: ACTIVE LOW (bench assumption); idle=HIGH, active=LOW.");
     Serial.println("Перед движением стиков проверьте, что при старте все SSR не активны.");
     Serial.println("Команда i2c scan ищет I2C-адреса, не записывая данные в DAC.");
     printHelp();
