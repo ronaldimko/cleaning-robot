@@ -11,8 +11,11 @@ struct RelayOutputState {
     bool enabled;
 
     RelayOutputState()
-        : ch1Reverse(false), ch2Reverse(false), ch3Reverse(false),
-          ch4Reverse(false), enabled(false) {}
+        : ch1Reverse(false),
+          ch2Reverse(false),
+          ch3Reverse(false),
+          ch4Reverse(false),
+          enabled(false) {}
 };
 
 class RelayController {
@@ -23,14 +26,21 @@ public:
                     bool ch3ActiveLow, bool ch4ActiveLow,
                     bool outputsEnabled);
 
+    // Установить безопасные уровни до перевода GPIO в OUTPUT.
     void begin();
+
+    // Применить сформированные и уже проверенные логические запросы.
     RelayOutputState update(const RelayRequests& requests);
+
     RelayOutputState getState() const;
     void forceInactive();
 
 private:
-    uint8_t pins_[4];
-    bool activeLow_[4];
+    static constexpr uint8_t RELAY_COUNT = 4;
+
+    // Индексы 0..3 соответствуют SSR1..SSR4 / CH1..CH4.
+    uint8_t pins_[RELAY_COUNT];
+    bool activeLow_[RELAY_COUNT];
     bool outputsEnabled_;
     bool begun_ = false;
     RelayOutputState state_;
