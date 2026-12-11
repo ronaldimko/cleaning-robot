@@ -18,19 +18,21 @@ struct ActuatorCommand {
     uint8_t rpwm;
     uint8_t lpwm;
     bool enable;
+    int8_t direction; // -1 = retract, 0 = stopped/deadtime, +1 = extend.
     bool valid;
     float requested;
     ActuatorState state;
 
     ActuatorCommand()
-        : rpwm(0), lpwm(0), enable(false), valid(false),
+        : rpwm(0), lpwm(0), enable(false), direction(0), valid(false),
           requested(0.0f), state(ActuatorState::STOPPED) {}
 
     ActuatorCommand(uint8_t rpwmValue, uint8_t lpwmValue,
-                    bool enableValue, bool validValue,
+                    bool enableValue, int8_t directionValue, bool validValue,
                     float requestedValue, ActuatorState stateValue)
         : rpwm(rpwmValue), lpwm(lpwmValue), enable(enableValue),
-          valid(validValue), requested(requestedValue), state(stateValue) {}
+          direction(directionValue), valid(validValue),
+          requested(requestedValue), state(stateValue) {}
 };
 
 class ActuatorController {
