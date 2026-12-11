@@ -90,8 +90,14 @@ BrushCommand BrushController::update(float channelValue,
         case BrushState::IDLE:
         case BrushState::RUNNING:
             if (neutral) {
+                // Нейтраль всегда означает остановку и возврат SSR3 в прямое/неактивное состояние.
+                // Сначала снижаем расчётную скорость до нуля, затем отключаем реле реверса.
                 state_ = BrushState::IDLE;
                 updateRamp(0.0f, nowMs);
+                if (currentSpeed_ <= EPSILON) {
+                    currentSpeed_ = 0.0f;
+                    reverse_ = false;
+                }
             } else if (requestedReverse != reverse_) {
                 state_ = BrushState::RAMPING_DOWN_FOR_REVERSAL;
                 updateRamp(0.0f, nowMs);
@@ -110,8 +116,14 @@ BrushCommand BrushController::update(float channelValue,
             // Если оператор вернул CH3 в текущее направление до переключения,
             // отменяем реверс и продолжаем работу в прежнем направлении.
             if (neutral) {
-                state_ = BrushState::IDLE;
+                // Отмена ожидающего реверса: плавно довести скорость до нуля,
+                // после чего обязательно снять направление SSR3.
                 updateRamp(0.0f, nowMs);
+                if (currentSpeed_ <= EPSILON) {
+                    currentSpeed_ = 0.0f;
+                    reverse_ = false;
+                    state_ = BrushState::IDLE;
+                }
                 break;
             }
             if (requestedReverse == reverse_) {
@@ -130,9 +142,10 @@ BrushCommand BrushController::update(float channelValue,
 
         case BrushState::STOP_DWELL:
             if (neutral) {
-                // Возврат в нейтраль отменяет ожидающий реверс.
+                // Нейтраль отменяет ожидающий реверс и оставляет SSR3 выключенным.
                 state_ = BrushState::IDLE;
                 currentSpeed_ = 0.0f;
+                reverse_ = false;
             } else if (requestedReverse == reverse_) {
                 // Оператор отменил реверс, вернув CH3 в текущее направление.
                 state_ = BrushState::RUNNING;
@@ -149,7 +162,13 @@ BrushCommand BrushController::update(float channelValue,
 
         case BrushState::CONTACT_SETTLE:
             currentSpeed_ = 0.0f;
-            if ((nowMs - stateSinceMs_) >= contactSettleMs_) {
+            if (neutral) {
+                // Если оператор вернул стик в ноль во время выдержки контактов,
+                // немедленно отменяем реверс: скорость уже нулевая.
+                reverse_ = false;
+                state_ = BrushState::IDLE;
+                lastUpdateMs_ = nowMs;
+            } else if ((nowMs - stateSinceMs_) >= contactSettleMs_) {
                 state_ = BrushState::IDLE;
                 lastUpdateMs_ = nowMs;
             }
