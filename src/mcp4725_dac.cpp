@@ -30,12 +30,14 @@ bool Mcp4725Dac::writeRaw(uint16_t code) {
         return false;
     }
 
-    // MCP4725 Write DAC Register command 0x40:
-    // command, D11..D8, D7..D0. EEPROM write is intentionally not used.
+    // MCP4725 Write DAC Register command (C2,C1,C0) = 010.
+    // Packet after the I2C address:
+    // 0x40 = command, code[11:4], code[3:0] in bits 7:4.
+    // EEPROM is intentionally not written.
     bus_->beginTransmission(address_);
     bus_->write(static_cast<uint8_t>(0x40));
-    bus_->write(static_cast<uint8_t>((code >> 8) & 0x0F));
-    bus_->write(static_cast<uint8_t>(code & 0xFF));
+    bus_->write(static_cast<uint8_t>((code >> 4) & 0xFF));
+    bus_->write(static_cast<uint8_t>((code & 0x0F) << 4));
 
     ready_ = (bus_->endTransmission() == 0);
     return ready_;
