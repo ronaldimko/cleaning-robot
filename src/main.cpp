@@ -873,11 +873,18 @@ void loop() {
     const bool dacOutputsHealthy =
         updateRadioDacOutputs(drive, brush, radioDacPermit, nowMs);
 
+    // В стендовом режиме проверка SSR не должна зависеть от наличия всех трёх DAC:
+    // это позволяет отдельно проверить релейную плату. Глобальная радиоблокировка
+    // и проверка валидности всех каналов остаются обязательными.
+    // В рабочем режиме исправность DAC по-прежнему является обязательным условием.
+    const bool relayPermit = relayControlPermit(
+        globalPermit, dacOutputsHealthy, Config::BENCH_TEST_MODE);
+
     const RelayRequests relayRequests = mapRelayRequests(
         drive.left, drive.right,
         brush.reverse,
         allCalibratedInputsValid && drive.valid && brush.valid,
-        globalPermit && dacOutputsHealthy,
+        relayPermit,
         Config::RELAY_CHANNEL_REVERSE_THRESHOLD);
 
     const RelayOutputState relayState = relayController.update(relayRequests);

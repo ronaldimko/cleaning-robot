@@ -82,6 +82,20 @@ void test_neutral_and_invalid_values_do_not_activate_relay_requests() {
     TEST_ASSERT_FALSE(r.permitted);
 }
 
+void test_relay_permit_is_not_blocked_by_dac_in_bench_mode() {
+    // В стендовом режиме можно проверить SSR, даже если один из DAC не отвечает.
+    TEST_ASSERT_TRUE(relayControlPermit(true, false, true));
+
+    // Но ARM/радиоблокировка обязательна всегда.
+    TEST_ASSERT_FALSE(relayControlPermit(false, false, true));
+    TEST_ASSERT_FALSE(relayControlPermit(false, true, true));
+}
+
+void test_normal_mode_requires_healthy_dacs_for_relay_direction() {
+    TEST_ASSERT_FALSE(relayControlPermit(true, false, false));
+    TEST_ASSERT_TRUE(relayControlPermit(true, true, false));
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -91,5 +105,7 @@ int main(int, char**) {
     RUN_TEST(test_brush_reversal_is_independent);
     RUN_TEST(test_all_three_relays_are_blocked_on_invalid_input_or_missing_permit);
     RUN_TEST(test_neutral_and_invalid_values_do_not_activate_relay_requests);
+    RUN_TEST(test_relay_permit_is_not_blocked_by_dac_in_bench_mode);
+    RUN_TEST(test_normal_mode_requires_healthy_dacs_for_relay_direction);
     return UNITY_END();
 }

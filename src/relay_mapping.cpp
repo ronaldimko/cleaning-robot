@@ -2,6 +2,12 @@
 
 #include <math.h>
 
+bool relayControlPermit(bool radioArmed, bool dacOutputsHealthy,
+                        bool benchTestMode) {
+    // BENCH_TEST_MODE обходит только общий DAC-gate, но не радиоблокировку.
+    return radioArmed && (benchTestMode || dacOutputsHealthy);
+}
+
 RelayRequests mapRelayRequests(float leftTrack, float rightTrack,
                                bool ch3Reverse,
                                bool inputsValid, bool controlPermitted,
