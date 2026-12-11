@@ -10,6 +10,7 @@
 #include "brush_control.h"
 #include "actuator_control.h"
 #include "radio_safety.h"
+#include "relay_control.h"
 
 namespace {
 RadioInput radioInput;
@@ -26,6 +27,11 @@ ActuatorController actuatorController(Config::ACTUATOR_SLEW_PER_SECOND,
                                       Config::ACTUATOR_ACTIVATION_THRESHOLD);
 RadioSafetySupervisor radioSafety(Config::RADIO_ARM_NEUTRAL_THRESHOLD,
                                   Config::RADIO_ARM_NEUTRAL_HOLD_MS);
+RelayController relayController(
+    Pins::RELAY_LEFT_REVERSE, Pins::RELAY_RIGHT_REVERSE, Pins::RELAY_BRUSH_REVERSE,
+    Config::RELAY_LEFT_ACTIVE_LOW, Config::RELAY_RIGHT_ACTIVE_LOW,
+    Config::RELAY_BRUSH_ACTIVE_LOW, Config::RELAY_GPIO_OUTPUTS_ENABLED,
+    Config::TRACK_RELAY_DIRECTION_DWELL_MS, Config::TRACK_RELAY_ZERO_THRESHOLD);
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 char commandBuffer[96];
@@ -34,9 +40,7 @@ size_t commandLength = 0;
 void releasePowerStagePins() {
     // Выходы силовой части остаются высокоомными на этапе настройки радиоканалов.
     // Аппаратные цепи должны независимо обеспечивать безопасное состояние.
-    pinMode(Pins::RELAY_LEFT_REVERSE, INPUT);
-    pinMode(Pins::RELAY_RIGHT_REVERSE, INPUT);
-    pinMode(Pins::RELAY_BRUSH_REVERSE, INPUT);
+    // SSR1-SSR3 are initialized separately by RelayController.begin().
     pinMode(Pins::ACTUATOR_RPWM, INPUT);
     pinMode(Pins::ACTUATOR_LPWM, INPUT);
     pinMode(Pins::ACTUATOR_ENABLE, INPUT);
@@ -392,6 +396,7 @@ void setup() {
     Serial.begin(Config::SERIAL_BAUD);
     delay(150);
 
+    relayController.begin();
     radioInput.begin();
 
     if (radioCalibration.load()) {
@@ -404,7 +409,8 @@ void setup() {
     Serial.println("Гусеничная платформа: калибровка радиоуправления MC8RE-V2");
     Serial.println("CH1 GPIO34 | CH2 GPIO35 | CH3 GPIO32 | CH4 GPIO33");
     Serial.println("Нормализованные значения доступны только после успешной калибровки.");
-    Serial.println("Выходы приводов, реле, DAC и актуатора не активируются.");
+    Serial.println("SSR1 GPIO16, SSR2 GPIO17, SSR3 GPIO13: GPIO outputs initialized inactive.");
+    Serial.println("DAC outputs and actuator bridge remain disabled.");
     Serial.println("Общая блокировка: калибровка + все CH1-CH4 валидны + нейтраль 1500 мс.");
     Serial.println("CH4 -> расчёт BTS7960 заблокирован до проверки концевиков.");
     Serial.println("Команда i2c scan ищет I2C-адреса, не записывая данные в DAC.");
@@ -432,6 +438,7 @@ void loop() {
         allCalibratedInputsValid, radioCalibration.isReady(), nowMs);
 
     const bool globalPermit = safetyStatus.armed;
+    const DriveCommand driveTarget = DriveMixer::mix(throttle.value, steering.value);
     const DriveCommand drive = driveController.update(
         throttle.value, steering.value, nowMs,
         allCalibratedInputsValid && globalPermit);
@@ -445,6 +452,14 @@ void loop() {
         allCalibratedInputsValid && globalPermit,
         Config::ACTUATOR_LIMITS_CONFIGURED,
         false, false);
+
+    const RelayOutputState relayState = relayController.update(
+        driveTarget.left, driveTarget.right,
+        drive.left, drive.right,
+        brush.reverse,
+        allCalibratedInputsValid && driveTarget.valid && brush.valid,
+        globalPermit,
+        nowMs);
 
     if (nowMs - lastDiagnosticMs >= 250) {
         lastDiagnosticMs = nowMs;
@@ -477,6 +492,18 @@ void loop() {
         } else {
             Serial.println("BLOCKED (GLOBAL SAFETY / CH1 / CH2)");
         }
+
+        Serial.print(" | SSR_OUTPUTS ");
+        Serial.print("SSR1_GPIO16=");
+        Serial.print(relayState.leftReverse ? "ACTIVE" : "INACTIVE");
+        Serial.print(" SSR2_GPIO17=");
+        Serial.print(relayState.rightReverse ? "ACTIVE" : "INACTIVE");
+        Serial.print(" SSR3_GPIO13=");
+        Serial.print(relayState.brushReverse ? "ACTIVE" : "INACTIVE");
+        Serial.print(" LEFT_DRIVE_GATE=");
+        Serial.print(relayState.leftDirectionReady ? "READY" : "BLOCKED");
+        Serial.print(" RIGHT_DRIVE_GATE=");
+        Serial.println(relayState.rightDirectionReady ? "READY" : "BLOCKED");
 
         Serial.print("BRUSH ");
         if (brush.valid) {
