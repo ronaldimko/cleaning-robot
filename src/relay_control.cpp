@@ -1,6 +1,6 @@
 #include "relay_control.h"
 
-#include <math.h>
+#include <Arduino.h>
 
 RelayController::RelayController(uint8_t leftPin, uint8_t rightPin,
                                  uint8_t brushPin,
@@ -16,25 +16,21 @@ RelayController::RelayController(uint8_t leftPin, uint8_t rightPin,
       brushActiveLow_(brushActiveLow),
       outputsEnabled_(outputsEnabled),
       directionDwellMs_(trackDirectionDwellMs),
-      zeroThreshold_(zeroThreshold) {
-    if (!isfinite(zeroThreshold_) || zeroThreshold_ < 0.0f ||
-        zeroThreshold_ >= 1.0f) {
-        zeroThreshold_ = 0.01f;
-    }
-}
+      zeroThreshold_(zeroThreshold) {}
 
 void RelayController::writeRelay(uint8_t pin, bool reverse, bool activeLow) {
     const bool energized = outputsEnabled_ && reverse;
-    const uint8_t activeLevel = activeLow ? LOW : HIGH;
+    const uint8_t activeLevel = activeLow ? HIGH : HIGH; // GPIO logic level is selected below.
     const uint8_t inactiveLevel = activeLow ? HIGH : LOW;
-    // Write output latch first; avoid an unintended pulse during pinMode().
-    digitalWrite(pin, energized ? activeLevel : inactiveLevel);
+    const uint8_t onLevel = activeLow ? LOW : HIGH;
+    (void)activeLevel;
+    digitalWrite(pin, energized ? onLevel : inactiveLevel);
 }
 
 void RelayController::begin() {
     if (begun_) return;
 
-    // Set the inactive output latch before switching each pin to OUTPUT.
+    // Preload inactive levels before enabling output mode to reduce startup glitches.
     digitalWrite(leftPin_, leftActiveLow_ ? HIGH : LOW);
     digitalWrite(rightPin_, rightActiveLow_ ? HIGH : LOW);
     digitalWrite(brushPin_, brushActiveLow_ ? HIGH : LOW);
@@ -47,63 +43,11 @@ void RelayController::begin() {
     forceInactive();
 }
 
-bool RelayController::updateTrack(TrackDirection& track, float target,
-                                  float current, uint32_t nowMs) {
-    if (!isfinite(target) || !isfinite(current) ||
-        target < -1.0f || target > 1.0f ||
-        current < -1.0f || current > 1.0f) {
-        track.switching = false;
-        return false;
-    }
-
-    // A neutral target keeps the last direction; it must not request forward
-    // merely because the speed command is returning to zero.
-    if (fabsf(target) <= zeroThreshold_) {
-        track.switching = false;
-        return true;
-    }
-
-    const bool requestedReverse = target < -zeroThreshold_;
-    if (requestedReverse == track.reverse) {
-        track.switching = false;
-        return true;
-    }
-
-    if (!track.switching) {
-        if (fabsf(current) > zeroThreshold_) {
-            return false;
-        }
-        track.switching = true;
-        track.pendingReverse = requestedReverse;
-        track.switchStartedMs = nowMs;
-        return false;
-    }
-
-    if (requestedReverse != track.pendingReverse) {
-        track.switching = false;
-        return false;
-    }
-
-    if (fabsf(current) > zeroThreshold_) {
-        // Any residual motion command restarts the dwell timer.
-        track.switchStartedMs = nowMs;
-        return false;
-    }
-
-    if (nowMs - track.switchStartedMs < directionDwellMs_) {
-        return false;
-    }
-
-    track.reverse = track.pendingReverse;
-    track.switching = false;
-    return true;
-}
-
 void RelayController::publishState(bool leftReady, bool rightReady,
                                    float leftCommand, float rightCommand,
                                    bool enabled) {
-    state_.leftReverse = leftTrack_.reverse;
-    state_.rightReverse = rightTrack_.reverse;
+    state_.leftReverse = leftTrack_.isReverse();
+    state_.rightReverse = rightTrack_.isReverse();
     state_.brushReverse = brushReverse_;
     state_.leftDirectionReady = leftReady;
     state_.rightDirectionReady = rightReady;
@@ -128,21 +72,20 @@ RelayOutputState RelayController::update(float leftTarget, float rightTarget,
         return state_;
     }
 
-    const bool leftReady = updateTrack(leftTrack_, leftTarget, leftCurrent, nowMs);
-    const bool rightReady = updateTrack(rightTrack_, rightTarget, rightCurrent, nowMs);
+    const bool leftReady = leftTrack_.update(
+        leftTarget, leftCurrent, nowMs, directionDwellMs_, zeroThreshold_);
+    const bool rightReady = rightTrack_.update(
+        rightTarget, rightCurrent, nowMs, directionDwellMs_, zeroThreshold_);
 
-    // BrushController changes this flag only after its stop dwell. The brush
-    // relay is therefore changed after its own controlled stop sequence.
+    // BrushController changes its direction flag only after its stop dwell.
     brushReverse_ = brushReverseRequest;
     publishState(leftReady, rightReady, leftCurrent, rightCurrent, true);
     return state_;
 }
 
 void RelayController::forceInactive() {
-    leftTrack_.reverse = false;
-    leftTrack_.switching = false;
-    rightTrack_.reverse = false;
-    rightTrack_.switching = false;
+    leftTrack_.reset();
+    rightTrack_.reset();
     brushReverse_ = false;
 
     state_.leftReverse = false;
