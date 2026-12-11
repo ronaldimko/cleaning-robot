@@ -43,8 +43,9 @@ public:
                                 float activationThreshold = 0.01f);
 
     // CH4: positive = extend, negative = retract, zero = stop.
-    // Limit inputs are active-high logical states ("end reached"),
-    // regardless of the eventual electrical wiring polarity.
+    // Концевики передаются как логические признаки «предел достигнут».
+    // controlPermitted=false блокирует расчёт при неготовой общей защите.
+    // direction в результате показывает выбранное направление даже при PWM=0.
     ActuatorCommand update(float channelValue,
                            uint32_t nowMs,
                            bool inputValid,
