@@ -161,6 +161,54 @@ void test_reset_clears_direction_to_match_inactive_ssr3() {
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
 }
 
+
+void test_neutral_after_reverse_disables_ssr3_and_sets_speed_zero() {
+    BrushController brush(10.0f, 100, 50);
+    brush.update(0.0f, 0, true);
+
+    BrushCommand cmd = brush.update(-0.7f, 10, true);
+    cmd = brush.update(-0.7f, 110, true);
+    TEST_ASSERT_TRUE(cmd.reverse);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.7f, cmd.speed);
+
+    cmd = brush.update(0.0f, 120, true);
+    TEST_ASSERT_TRUE(cmd.valid);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+    TEST_ASSERT_FALSE(cmd.reverse);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::IDLE), static_cast<int>(cmd.state));
+}
+
+void test_neutral_during_reverse_contact_settle_turns_ssr3_off() {
+    BrushController brush(10.0f, 100, 100);
+    brush.update(0.0f, 0, true);
+
+    BrushCommand cmd = brush.update(-0.5f, 10, true);
+    cmd = brush.update(-0.5f, 110, true);
+    TEST_ASSERT_TRUE(cmd.reverse);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::CONTACT_SETTLE), static_cast<int>(cmd.state));
+
+    cmd = brush.update(0.0f, 120, true);
+    TEST_ASSERT_FALSE(cmd.reverse);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+    TEST_ASSERT_EQUAL(static_cast<int>(BrushState::IDLE), static_cast<int>(cmd.state));
+}
+
+void test_return_to_positive_after_neutral_starts_forward_with_ssr3_off() {
+    BrushController brush(10.0f, 100, 50);
+    brush.update(0.0f, 0, true);
+    BrushCommand cmd = brush.update(-0.6f, 10, true);
+    cmd = brush.update(-0.6f, 110, true);
+    TEST_ASSERT_TRUE(cmd.reverse);
+
+    cmd = brush.update(0.0f, 120, true);
+    TEST_ASSERT_FALSE(cmd.reverse);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
+
+    cmd = brush.update(0.6f, 220, true);
+    TEST_ASSERT_FALSE(cmd.reverse);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.6f, cmd.speed);
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -178,5 +226,8 @@ int main(int, char**) {
     RUN_TEST(test_brush_reverse_request_requires_neutral_deadband);
     RUN_TEST(test_invalid_input_clears_saved_reverse_direction);
     RUN_TEST(test_reset_clears_direction_to_match_inactive_ssr3);
+    RUN_TEST(test_neutral_after_reverse_disables_ssr3_and_sets_speed_zero);
+    RUN_TEST(test_neutral_during_reverse_contact_settle_turns_ssr3_off);
+    RUN_TEST(test_return_to_positive_after_neutral_starts_forward_with_ssr3_off);
     return UNITY_END();
 }
