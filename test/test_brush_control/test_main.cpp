@@ -166,12 +166,14 @@ void test_neutral_after_reverse_disables_ssr3_and_sets_speed_zero() {
     BrushController brush(10.0f, 100, 50);
     brush.update(0.0f, 0, true);
 
-    BrushCommand cmd = brush.update(-0.7f, 10, true);
-    cmd = brush.update(-0.7f, 110, true);
+    BrushCommand cmd = brush.update(-0.7f, 100, true);
+    cmd = brush.update(-0.7f, 200, true);
+    cmd = brush.update(-0.7f, 250, true);
+    cmd = brush.update(-0.7f, 350, true);
     TEST_ASSERT_TRUE(cmd.reverse);
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.7f, cmd.speed);
 
-    cmd = brush.update(0.0f, 120, true);
+    cmd = brush.update(0.0f, 450, true);
     TEST_ASSERT_TRUE(cmd.valid);
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
     TEST_ASSERT_FALSE(cmd.reverse);
@@ -182,12 +184,12 @@ void test_neutral_during_reverse_contact_settle_turns_ssr3_off() {
     BrushController brush(10.0f, 100, 100);
     brush.update(0.0f, 0, true);
 
-    BrushCommand cmd = brush.update(-0.5f, 10, true);
-    cmd = brush.update(-0.5f, 110, true);
+    BrushCommand cmd = brush.update(-0.5f, 100, true);
+    cmd = brush.update(-0.5f, 200, true);
     TEST_ASSERT_TRUE(cmd.reverse);
     TEST_ASSERT_EQUAL(static_cast<int>(BrushState::CONTACT_SETTLE), static_cast<int>(cmd.state));
 
-    cmd = brush.update(0.0f, 120, true);
+    cmd = brush.update(0.0f, 210, true);
     TEST_ASSERT_FALSE(cmd.reverse);
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
     TEST_ASSERT_EQUAL(static_cast<int>(BrushState::IDLE), static_cast<int>(cmd.state));
@@ -196,15 +198,17 @@ void test_neutral_during_reverse_contact_settle_turns_ssr3_off() {
 void test_return_to_positive_after_neutral_starts_forward_with_ssr3_off() {
     BrushController brush(10.0f, 100, 50);
     brush.update(0.0f, 0, true);
-    BrushCommand cmd = brush.update(-0.6f, 10, true);
-    cmd = brush.update(-0.6f, 110, true);
+    BrushCommand cmd = brush.update(-0.6f, 100, true);
+    cmd = brush.update(-0.6f, 200, true);
+    cmd = brush.update(-0.6f, 250, true);
+    cmd = brush.update(-0.6f, 350, true);
     TEST_ASSERT_TRUE(cmd.reverse);
 
-    cmd = brush.update(0.0f, 120, true);
+    cmd = brush.update(0.0f, 450, true);
     TEST_ASSERT_FALSE(cmd.reverse);
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cmd.speed);
 
-    cmd = brush.update(0.6f, 220, true);
+    cmd = brush.update(0.6f, 550, true);
     TEST_ASSERT_FALSE(cmd.reverse);
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.6f, cmd.speed);
 }
