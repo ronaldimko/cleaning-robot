@@ -42,5 +42,9 @@ private:
     RadioSafetyState state_ = RadioSafetyState::WAIT_FOR_VALID_INPUTS;
     uint32_t neutralSinceMs_ = 0;
     bool neutralTimerActive_ = false;
+    // Первый ARM после загрузки прошивки выполняется сразу после валидного PWM.
+    // После потери сигнала или reset нейтральная выдержка снова обязательна.
+    bool startupPending_ = true;
+
     bool allNeutral(float ch1, float ch2, float ch3, float ch4) const;
 };
