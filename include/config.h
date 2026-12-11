@@ -31,6 +31,7 @@ constexpr float DRIVE_SLEW_PER_SECOND = 0.8f;
 constexpr bool RELAY_LEFT_ACTIVE_LOW = false;
 constexpr bool RELAY_RIGHT_ACTIVE_LOW = false;
 constexpr bool RELAY_BRUSH_ACTIVE_LOW = false;
+constexpr bool RELAY_ACTUATOR_ACTIVE_LOW = false;
 constexpr bool RELAY_GPIO_OUTPUTS_ENABLED = true;
 constexpr uint32_t TRACK_RELAY_DIRECTION_DWELL_MS = 300;
 constexpr float TRACK_RELAY_ZERO_THRESHOLD = 0.01f;
