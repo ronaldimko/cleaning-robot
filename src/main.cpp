@@ -438,7 +438,7 @@ void setup() {
     Serial.println("Гусеничная платформа: калибровка радиоуправления MC8RE-V2");
     Serial.println("CH1 GPIO34 | CH2 GPIO35 | CH3 GPIO32 | CH4 GPIO33");
     Serial.println("Нормализованные значения доступны только после успешной калибровки.");
-    Serial.println("SSR1->CH1 GPIO16 | SSR2->CH2 GPIO17 | SSR3->CH3 GPIO13 | SSR4 DISABLED (GPIO23 fixed HIGH).");
+    Serial.println("SSR1->LEFT_TRACK GPIO16 | SSR2->RIGHT_TRACK GPIO17 | SSR3->BRUSH GPIO13 | SSR4 DISABLED (GPIO23 fixed HIGH).");
     Serial.println(Config::RELAY_GPIO_OUTPUTS_ENABLED
                        ? "SSR GPIO outputs ENABLED (bench): GPIO16/17/13."
                        : "SSR GPIO outputs DISABLED: pins remain INPUT.");
@@ -502,9 +502,9 @@ void printDiagnostics(const RadioSnapshot& snapshot,
 
     Serial.print(" | SSR_OUTPUT_GATE=");
     Serial.print(relays.outputsPermitted ? "OPEN" : "CLOSED");
-    Serial.print(" SSR1_CH1_GPIO16=");
+    Serial.print(" SSR1_LEFT_TRACK_GPIO16=");
     Serial.print(relays.ch1Reverse ? "ACTIVE" : "INACTIVE");
-    Serial.print(" SSR2_CH2_GPIO17=");
+    Serial.print(" SSR2_RIGHT_TRACK_GPIO17=");
     Serial.print(relays.ch2Reverse ? "ACTIVE" : "INACTIVE");
     Serial.print(" SSR3_CH3_GPIO13=");
     Serial.print(relays.ch3Reverse ? "ACTIVE" : "INACTIVE");
@@ -604,9 +604,9 @@ void loop() {
     // 5. Сформировать команды только для используемых реле SSR1–SSR3.
     // Радиоканал CH4 остаётся отдельным входом актуатора, но реле не включает.
     const RelayRequests relayRequests = mapRelayRequests(
-        steering.value, throttle.value,
+        drive.left, drive.right,
         brush.reverse,
-        allCalibratedInputsValid && brush.valid,
+        allCalibratedInputsValid && drive.valid && brush.valid,
         globalPermit,
         Config::RELAY_CHANNEL_REVERSE_THRESHOLD);
 
