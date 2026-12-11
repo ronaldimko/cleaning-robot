@@ -2,7 +2,7 @@
 
 #include <math.h>
 
-RelayRequests mapRelayRequests(float ch1, float ch2,
+RelayRequests mapRelayRequests(float leftTrack, float rightTrack,
                                bool ch3Reverse,
                                bool inputsValid, bool controlPermitted,
                                float threshold) {
@@ -10,16 +10,19 @@ RelayRequests mapRelayRequests(float ch1, float ch2,
 
     // При любой ошибке оставить все три релейных выхода выключенными.
     if (!inputsValid || !controlPermitted ||
-        !isfinite(ch1) || !isfinite(ch2) ||
-        ch1 < -1.0f || ch1 > 1.0f ||
-        ch2 < -1.0f || ch2 > 1.0f ||
+        !isfinite(leftTrack) || !isfinite(rightTrack) ||
+        leftTrack < -1.0f || leftTrack > 1.0f ||
+        rightTrack < -1.0f || rightTrack > 1.0f ||
         !isfinite(threshold) || threshold < 0.0f || threshold >= 1.0f) {
         return result;
     }
 
     result.permitted = true;
-    result.ch1Reverse = ch1 < -threshold;
-    result.ch2Reverse = ch2 < -threshold;
+
+    // Реле включается только для той гусеницы, которой нужна обратная тяга.
+    // При развороте на месте одна команда обычно положительная, другая отрицательная.
+    result.ch1Reverse = leftTrack < -threshold;
+    result.ch2Reverse = rightTrack < -threshold;
     result.ch3Reverse = ch3Reverse;
     return result;
 }
