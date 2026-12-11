@@ -20,7 +20,7 @@ constexpr float RADIO_DEFAULT_DEADBAND = 0.04f;
 // Не заменяет аппаратный аварийный останов и RF FailSafe по SBUS.
 constexpr float RADIO_ARM_NEUTRAL_THRESHOLD = 0.08f;
 // Подтверждение устойчивой нейтрали при старте и после потери сигнала.
-constexpr uint32_t RADIO_ARM_NEUTRAL_HOLD_MS = 1000;
+constexpr uint32_t RADIO_ARM_NEUTRAL_HOLD_MS = 250;
 
 // Предварительная скорость изменения нормализованной команды гусениц.
 // Значение подлежит настройке после испытаний с конкретными контроллерами.

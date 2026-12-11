@@ -26,7 +26,7 @@ struct RadioSafetyStatus {
 class RadioSafetySupervisor {
 public:
     explicit RadioSafetySupervisor(float neutralThreshold = 0.08f,
-                                   uint32_t neutralHoldMs = 1500);
+                                   uint32_t neutralHoldMs = 250);
 
     RadioSafetyStatus update(float ch1, float ch2, float ch3, float ch4,
                              bool allPwmChannelsValid,
