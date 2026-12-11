@@ -24,4 +24,7 @@ public:
     // valid означает только свежий корректный PWM-импульс,
     // но НЕ подтверждает наличие радиосвязи (RF link).
     RadioSnapshot read() const;
+
+private:
+    bool begun_ = false;
 };
