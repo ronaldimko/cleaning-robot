@@ -30,9 +30,9 @@ ActuatorController actuatorController(Config::ACTUATOR_SLEW_PER_SECOND,
 RadioSafetySupervisor radioSafety(Config::RADIO_ARM_NEUTRAL_THRESHOLD,
                                   Config::RADIO_ARM_NEUTRAL_HOLD_MS);
 RelayController relayController(
-    Pins::RELAY_CH1, Pins::RELAY_CH2, Pins::RELAY_CH3, Pins::RELAY_CH4,
+    Pins::RELAY_CH1, Pins::RELAY_CH2, Pins::RELAY_CH3,
     Config::RELAY_CH1_ACTIVE_LOW, Config::RELAY_CH2_ACTIVE_LOW,
-    Config::RELAY_CH3_ACTIVE_LOW, Config::RELAY_CH4_ACTIVE_LOW,
+    Config::RELAY_CH3_ACTIVE_LOW,
     Config::RELAY_GPIO_OUTPUTS_ENABLED);
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
@@ -42,7 +42,11 @@ size_t commandLength = 0;
 void releasePowerStagePins() {
     // Выходы силовой части остаются высокоомными на этапе настройки радиоканалов.
     // Аппаратные цепи должны независимо обеспечивать безопасное состояние.
-    // SSR1-SSR4 are initialized separately by RelayController.begin().
+    // SSR4 исключён из логики: фиксируем его вход в неактивном HIGH.
+    digitalWrite(Pins::SSR4_UNUSED, HIGH);
+    pinMode(Pins::SSR4_UNUSED, OUTPUT);
+
+    // Силовые выходы актуатора остаются высокоомными.
     pinMode(Pins::ACTUATOR_RPWM, INPUT);
     pinMode(Pins::ACTUATOR_LPWM, INPUT);
     pinMode(Pins::ACTUATOR_ENABLE, INPUT);
@@ -434,13 +438,13 @@ void setup() {
     Serial.println("Гусеничная платформа: калибровка радиоуправления MC8RE-V2");
     Serial.println("CH1 GPIO34 | CH2 GPIO35 | CH3 GPIO32 | CH4 GPIO33");
     Serial.println("Нормализованные значения доступны только после успешной калибровки.");
-    Serial.println("SSR1->CH1 GPIO16 | SSR2->CH2 GPIO17 | SSR3->CH3 GPIO13 | SSR4->CH4 GPIO23.");
+    Serial.println("SSR1->CH1 GPIO16 | SSR2->CH2 GPIO17 | SSR3->CH3 GPIO13 | SSR4 DISABLED (GPIO23 fixed HIGH).");
     Serial.println(Config::RELAY_GPIO_OUTPUTS_ENABLED
-                       ? "SSR GPIO outputs ENABLED (bench): GPIO16/17/13/23."
+                       ? "SSR GPIO outputs ENABLED (bench): GPIO16/17/13."
                        : "SSR GPIO outputs DISABLED: pins remain INPUT.");
     Serial.println(Config::BENCH_TEST_MODE
-                       ? "BENCH MODE: SSR4 follows calibrated CH4; actuator PWM outputs stay INPUT."
-                       : "NORMAL MODE: SSR4 requires verified limits and actuator output enable.");
+                       ? "BENCH MODE: only SSR1-SSR3 enabled; actuator PWM outputs stay INPUT."
+                       : "NORMAL MODE: SSR4 remains unused.");
     Serial.println("DAC outputs are calculation-only: MCP4725 writes are not implemented yet.");
     Serial.println("Actuator bridge PWM/ENABLE remains disabled; GPIO25/26/27 stay INPUT.");
     Serial.println("Общая блокировка: калибровка + все CH1-CH4 валидны + нейтраль 1500 мс.");
@@ -504,8 +508,7 @@ void printDiagnostics(const RadioSnapshot& snapshot,
     Serial.print(relays.ch2Reverse ? "ACTIVE" : "INACTIVE");
     Serial.print(" SSR3_CH3_GPIO13=");
     Serial.print(relays.ch3Reverse ? "ACTIVE" : "INACTIVE");
-    Serial.print(" SSR4_CH4_GPIO23=");
-    Serial.println(relays.ch4Reverse ? "ACTIVE" : "INACTIVE");
+    Serial.println(" SSR4_GPIO23=DISABLED");
 
     Serial.print("BRUSH ");
     if (brush.valid) {
@@ -598,30 +601,13 @@ void loop() {
         false, false,
         globalPermit);
 
-    // В стендовом режиме проверяем SSR4 отдельно от силового моста:
-    // направление берётся непосредственно из откалиброванного CH4.
-    // GPIO25/26/27 остаются INPUT, поэтому BTS7960 не получает PWM/ENABLE.
-    const bool benchCh4Reverse =
-        Config::BENCH_TEST_MODE &&
-        actuatorInput.valid &&
-        actuatorInput.value < -Config::ACTUATOR_ACTIVATION_THRESHOLD;
-    const bool actuatorRelayAllowed = Config::BENCH_TEST_MODE
-        ? actuatorInput.valid
-        : (Config::ACTUATOR_LIMITS_CONFIGURED &&
-           Config::ACTUATOR_OUTPUTS_ENABLED &&
-           actuator.valid);
-    const bool ch4ReverseRequest = Config::BENCH_TEST_MODE
-        ? benchCh4Reverse
-        : (actuator.direction < 0);
-
-    // 5. Сформировать четыре независимых запроса SSR1–SSR4.
-    // SSR4 в стендовом режиме проверяется без разрешения PWM актуатора.
+    // 5. Сформировать команды только для используемых реле SSR1–SSR3.
+    // Радиоканал CH4 остаётся отдельным входом актуатора, но реле не включает.
     const RelayRequests relayRequests = mapRelayRequests(
         steering.value, throttle.value,
-        brush.reverse, ch4ReverseRequest,
-        allCalibratedInputsValid && brush.valid && actuatorInput.valid,
+        brush.reverse,
+        allCalibratedInputsValid && brush.valid,
         globalPermit,
-        actuatorRelayAllowed,
         Config::RELAY_CHANNEL_REVERSE_THRESHOLD);
 
     const RelayOutputState relayState = relayController.update(relayRequests);
