@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <stdio.h>
+#include <string.h>
 #include <Wire.h>
 
 #include "pins.h"
