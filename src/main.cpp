@@ -47,6 +47,17 @@ void releasePowerStagePins() {
     pinMode(Pins::ACTUATOR_ENABLE, INPUT);
 }
 
+// Немедленно запрещаем выходы и сбрасываем программные контуры
+// перед изменением калибровки. После этого требуется новая нейтральная
+// выдержка, прежде чем радиоуправление снова получит разрешение.
+void disarmForCalibrationChange() {
+    relayController.forceInactive();
+    driveController.reset();
+    brushController.reset();
+    actuatorController.reset();
+    radioSafety.reset();
+}
+
 const RadioChannelReading& channelAt(const RadioSnapshot& snapshot, uint8_t index) {
     switch (index) {
         case 0: return snapshot.ch1;
@@ -92,6 +103,9 @@ void printChannel(const char* name,
 }
 
 bool captureNeutralCenters() {
+    // Команда блокирующая (до 2 секунд): отключить реле ДО начала измерения.
+    disarmForCalibrationChange();
+
     constexpr uint32_t SAMPLE_INTERVAL_MS = 20;
 
     uint32_t sums[4] = {0, 0, 0, 0};
@@ -144,10 +158,7 @@ bool captureNeutralCenters() {
         return false;
     }
 
-    driveController.reset();
-    brushController.reset();
-    actuatorController.reset();
-    radioSafety.reset();
+    disarmForCalibrationChange();
     Serial.println("Нейтраль записана:");
     for (uint8_t i = 0; i < 4; ++i) {
         Serial.print("CH");
@@ -280,10 +291,7 @@ void handleCommand(const char* rawCommand) {
             Serial.println("Сначала выполните cal center.");
             return;
         }
-        driveController.reset();
-        brushController.reset();
-        actuatorController.reset();
-        radioSafety.reset();
+        disarmForCalibrationChange();
         lastRangeNoticeMs = millis();
         Serial.println("Сбор диапазонов начат. Медленно переместите CH1-CH4 до обоих крайних положений.");
         Serial.println("Когда все четыре канала прошли полный ход, отправьте: cal range stop");
@@ -291,11 +299,8 @@ void handleCommand(const char* rawCommand) {
     }
 
     if (command == "cal range stop") {
+        disarmForCalibrationChange();
         if (radioCalibration.finishRangeCapture()) {
-            driveController.reset();
-            brushController.reset();
-            actuatorController.reset();
-            radioSafety.reset();
             Serial.println("Диапазоны проверены. Выполните cal status, затем cal save.");
         } else {
             Serial.println("ОШИБКА: диапазон одного или нескольких каналов недостаточен либо нейтраль не находится между крайними значениями.");
@@ -314,11 +319,8 @@ void handleCommand(const char* rawCommand) {
     }
 
     if (command == "cal reset") {
+        disarmForCalibrationChange();
         radioCalibration.reset();
-        driveController.reset();
-        brushController.reset();
-        actuatorController.reset();
-        radioSafety.reset();
         Serial.println("Калибровка удалена из NVS. До повторной настройки каналы имеют статус UNCAL.");
         return;
     }
@@ -326,15 +328,17 @@ void handleCommand(const char* rawCommand) {
     int channelNumber = 0;
     float deadband = 0.0f;
     if (sscanf(command.c_str(), "cal deadband %d %f", &channelNumber, &deadband) == 2) {
-        if (channelNumber < 1 || channelNumber > 4 ||
-            !radioCalibration.setDeadband(static_cast<uint8_t>(channelNumber - 1), deadband)) {
-            Serial.println("Неверные параметры. Допустимо: cal deadband 1 0.04 (мёртвая зона 0.00–0.20).");
+        if (channelNumber < 1 || channelNumber > 4) {
+            Serial.println("Номер канала должен быть от 1 до 4.");
         } else {
-            driveController.reset();
-            brushController.reset();
-            actuatorController.reset();
-            radioSafety.reset();
-            Serial.println("Мёртвая зона изменена. Для сохранения выполните cal save.");
+            // Сначала снять разрешение, затем менять параметры оси.
+            disarmForCalibrationChange();
+            if (radioCalibration.setDeadband(
+                    static_cast<uint8_t>(channelNumber - 1), deadband)) {
+                Serial.println("Мёртвая зона изменена. Для сохранения выполните cal save.");
+            } else {
+                Serial.println("Ошибка: мёртвая зона должна быть в диапазоне 0.00–0.20.");
+            }
         }
         return;
     }
@@ -345,20 +349,15 @@ void handleCommand(const char* rawCommand) {
             Serial.println("Номер канала должен быть от 1 до 4.");
         } else {
             String state(invertText);
-            if (state == "on" || state == "1") {
-                radioCalibration.setInverted(static_cast<uint8_t>(channelNumber - 1), true);
-                driveController.reset();
-                brushController.reset();
-                actuatorController.reset();
-                radioSafety.reset();
-                Serial.println("Инверсия включена. Для сохранения выполните cal save.");
-            } else if (state == "off" || state == "0") {
-                radioCalibration.setInverted(static_cast<uint8_t>(channelNumber - 1), false);
-                driveController.reset();
-                brushController.reset();
-                actuatorController.reset();
-                radioSafety.reset();
-                Serial.println("Инверсия выключена. Для сохранения выполните cal save.");
+            if (state == "on" || state == "1" ||
+                state == "off" || state == "0") {
+                disarmForCalibrationChange();
+                const bool inverted = (state == "on" || state == "1");
+                radioCalibration.setInverted(
+                    static_cast<uint8_t>(channelNumber - 1), inverted);
+                Serial.print("Инверсия ");
+                Serial.print(inverted ? "включена" : "выключена");
+                Serial.println(". Для сохранения выполните cal save.");
             } else {
                 Serial.println("Укажите on или off.");
             }
@@ -420,11 +419,12 @@ void setup() {
 }
 
 void loop() {
+    // 1. Обслужить команды пользователя и получить свежие PWM-импульсы.
     pollSerialCommands();
-
     const RadioSnapshot snapshot = radioInput.read();
     radioCalibration.updateRangeCapture(snapshot);
 
+    // 2. Перевести микросекунды PWM в нормализованные команды [-1; +1].
     const CalibratedChannel steering = radioCalibration.normalize(0, snapshot.ch1);
     const CalibratedChannel throttle = radioCalibration.normalize(1, snapshot.ch2);
     const CalibratedChannel brushInput = radioCalibration.normalize(2, snapshot.ch3);
@@ -435,11 +435,15 @@ void loop() {
         snapshot.allChannelsValid &&
         steering.valid && throttle.valid && brushInput.valid && actuatorInput.valid;
 
+    // 3. Общее разрешение: валидны все каналы и все органы управления
+    // удерживаются в нейтрали заданное время после включения/потери сигнала.
     const RadioSafetyStatus safetyStatus = radioSafety.update(
         steering.value, throttle.value, brushInput.value, actuatorInput.value,
         allCalibratedInputsValid, radioCalibration.isReady(), nowMs);
 
     const bool globalPermit = safetyStatus.armed;
+    // 4. Рассчитать команды гусениц, щётки и актуатора. Физические DAC/H-мост
+    // остаются выключенными до завершения аппаратной проверки.
     const DriveCommand driveTarget = DriveMixer::mix(throttle.value, steering.value);
     const DriveCommand drive = driveController.update(
         throttle.value, steering.value, nowMs,
@@ -460,6 +464,9 @@ void loop() {
         Config::ACTUATOR_OUTPUTS_ENABLED &&
         actuator.valid;
 
+    // 5. Сформировать четыре независимых запроса SSR1–SSR4.
+    // CH4-реле дополнительно разрешается только после настройки концевиков
+    // и явного включения актуаторного силового выхода в конфигурации.
     const RelayRequests relayRequests = mapRelayRequests(
         steering.value, throttle.value,
         brush.reverse, actuator.direction < 0,
@@ -470,6 +477,7 @@ void loop() {
 
     const RelayOutputState relayState = relayController.update(relayRequests);
 
+    // 6. Диагностика обновляется 4 раза в секунду, чтобы не засорять UART.
     if (nowMs - lastDiagnosticMs >= 250) {
         lastDiagnosticMs = nowMs;
 
