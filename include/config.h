@@ -3,10 +3,6 @@
 
 namespace Config {
 constexpr uint32_t SERIAL_BAUD = 115200;
-constexpr uint8_t DAC_LEFT_ADDRESS = 0x60;
-constexpr uint8_t DAC_RIGHT_ADDRESS = 0x61;
-constexpr uint8_t DAC_BRUSH_ADDRESS = 0x60;
-
 // MC8RE-V2 PWM: nominal 1000-2000 us; with trim/mixing may be 880-2120 us.
 // These are broad plausibility bounds, not joystick calibration endpoints.
 constexpr uint16_t RADIO_MIN_VALID_PULSE_US = 800;
@@ -51,6 +47,5 @@ constexpr float ACTUATOR_ACTIVATION_THRESHOLD = 0.01f;
 constexpr bool ACTUATOR_LIMITS_CONFIGURED = false;
 
 // Power-stage outputs intentionally remain disabled until hardware interfaces are confirmed.
-constexpr bool DRIVE_OUTPUTS_ENABLED = false;
 constexpr bool ACTUATOR_OUTPUTS_ENABLED = false;
 }
