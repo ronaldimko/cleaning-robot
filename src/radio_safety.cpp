@@ -48,14 +48,28 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
     }
 
     if (!inputsValid) {
-        // Любой потерянный/недопустимый канал снимает разрешение.
-        state_ = RadioSafetyState::SIGNAL_LOST;
+        // При самом первом включении ожидаем появления валидных PWM,
+        // но после уже разрешённого управления потеря сигнала блокирует выходы.
+        state_ = startupPending_
+                     ? RadioSafetyState::WAIT_FOR_VALID_INPUTS
+                     : RadioSafetyState::SIGNAL_LOST;
         neutralTimerActive_ = false;
         result.state = state_;
         return result;
     }
 
     result.neutral = allNeutral(ch1, ch2, ch3, ch4);
+
+    // Первый запуск: как только загружена калибровка и получены
+    // корректные PWM всех каналов, разрешаем управление без ожидания нейтрали.
+    // После этого потеря сигнала или ручной reset требуют повторного подтверждения.
+    if (startupPending_) {
+        startupPending_ = false;
+        state_ = RadioSafetyState::ARMED;
+        result.state = state_;
+        result.armed = true;
+        return result;
+    }
 
     // После ARM обычное движение органов управления разрешено.
     // Только потеря валидного сигнала выше переводит систему в SIGNAL_LOST.
@@ -66,7 +80,7 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
     }
 
     if (!result.neutral) {
-        // Каналы исправны, но стартовая нейтраль ещё не установлена.
+        // После потери сигнала/ручного reset сначала нужна устойчивая нейтраль.
         neutralTimerActive_ = false;
         state_ = RadioSafetyState::WAIT_FOR_NEUTRAL;
         result.state = state_;
@@ -90,6 +104,9 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
 }
 
 void RadioSafetySupervisor::reset() {
+    // Программный reset (например, изменение калибровки) не считается
+    // первым запуском: после него повторно требуется нейтраль.
+    startupPending_ = false;
     state_ = RadioSafetyState::WAIT_FOR_VALID_INPUTS;
     neutralSinceMs_ = 0;
     neutralTimerActive_ = false;
@@ -98,4 +115,3 @@ void RadioSafetySupervisor::reset() {
 bool RadioSafetySupervisor::isArmed() const {
     return state_ == RadioSafetyState::ARMED;
 }
-
