@@ -7,6 +7,7 @@
 namespace {
 constexpr uint8_t CHANNEL_COUNT = 4;
 
+// Данные, которые ISR обновляет по фронтам PWM каждого канала.
 struct CaptureState {
     volatile uint32_t riseTimeUs = 0;
     volatile uint32_t lastPulseTimeUs = 0;
@@ -19,7 +20,7 @@ CaptureState captures[CHANNEL_COUNT];
 portMUX_TYPE captureMux = portMUX_INITIALIZER_UNLOCKED;
 
 uint8_t IRAM_ATTR channelPinForIsr(uint8_t channel) {
-    // Возвращаем GPIO как константы, не обращаясь к массиву во flash из ISR.
+    // В ISR используем switch, а не чтение массива из flash-памяти.
     switch (channel) {
         case 0: return Pins::RADIO_CH1_STEERING;
         case 1: return Pins::RADIO_CH2_THROTTLE;
@@ -35,23 +36,28 @@ const uint8_t channelPins[CHANNEL_COUNT] = {
     Pins::RADIO_CH4_ACTUATOR
 };
 
+// Обработчик CHANGE: фиксирует ширину импульса между фронтами HIGH и LOW.
 void IRAM_ATTR captureEdge(uint8_t channel) {
     const uint32_t nowUs = static_cast<uint32_t>(micros());
-    const int level = gpio_get_level(static_cast<gpio_num_t>(channelPinForIsr(channel)));
+    const int level = gpio_get_level(
+        static_cast<gpio_num_t>(channelPinForIsr(channel)));
 
     portENTER_CRITICAL_ISR(&captureMux);
+
     if (level != 0) {
         captures[channel].riseTimeUs = nowUs;
         captures[channel].waitingForFall = true;
     } else if (captures[channel].waitingForFall) {
-        const uint32_t width = nowUs - captures[channel].riseTimeUs;
+        const uint32_t widthUs = nowUs - captures[channel].riseTimeUs;
         captures[channel].waitingForFall = false;
-        if (width <= UINT16_MAX) {
-            captures[channel].pulseWidthUs = static_cast<uint16_t>(width);
+
+        if (widthUs <= UINT16_MAX) {
+            captures[channel].pulseWidthUs = static_cast<uint16_t>(widthUs);
             captures[channel].lastPulseTimeUs = nowUs;
             captures[channel].hasPulse = true;
         }
     }
+
     portEXIT_CRITICAL_ISR(&captureMux);
 }
 
@@ -62,6 +68,7 @@ void IRAM_ATTR onCh4Edge() { captureEdge(3); }
 
 void resetCaptures() {
     portENTER_CRITICAL(&captureMux);
+
     for (uint8_t i = 0; i < CHANNEL_COUNT; ++i) {
         captures[i].riseTimeUs = 0;
         captures[i].lastPulseTimeUs = 0;
@@ -69,36 +76,58 @@ void resetCaptures() {
         captures[i].waitingForFall = false;
         captures[i].hasPulse = false;
     }
+
     portEXIT_CRITICAL(&captureMux);
 }
 
+// Преобразует захваченный импульс в reading и проверяет свежесть/ширину.
 RadioChannelReading makeReading(uint16_t pulseUs,
                                 uint32_t lastPulseTimeUs,
                                 bool hasPulse,
                                 uint32_t nowUs) {
     RadioChannelReading result;
-    if (!hasPulse) return result;
+
+    if (!hasPulse) {
+        return result;
+    }
 
     const uint32_t ageUs = nowUs - lastPulseTimeUs;
     result.ageMs = ageUs / 1000U;
     result.pulseUs = pulseUs;
 
-    const bool fresh = ageUs <= (Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL);
-    const bool plausibleWidth = pulseUs >= Config::RADIO_MIN_VALID_PULSE_US && pulseUs <= Config::RADIO_MAX_VALID_PULSE_US;
+    const bool fresh =
+        ageUs <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL;
+    const bool plausibleWidth =
+        pulseUs >= Config::RADIO_MIN_VALID_PULSE_US &&
+        pulseUs <= Config::RADIO_MAX_VALID_PULSE_US;
+
     result.valid = fresh && plausibleWidth;
     return result;
 }
 } // namespace
 
 void RadioInput::begin() {
-    resetCaptures();
-    // GPIO34/35 — только входы, без внутренних подтяжек.
-    for (uint8_t pin : channelPins) pinMode(pin, INPUT);
+    if (begun_) {
+        return;
+    }
 
-    attachInterrupt(digitalPinToInterrupt(Pins::RADIO_CH1_STEERING), onCh1Edge, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(Pins::RADIO_CH2_THROTTLE), onCh2Edge, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(Pins::RADIO_CH3_BRUSH), onCh3Edge, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(Pins::RADIO_CH4_ACTUATOR), onCh4Edge, CHANGE);
+    resetCaptures();
+
+    // GPIO34/35 — входы без внутренних подтягивающих резисторов.
+    for (uint8_t pin : channelPins) {
+        pinMode(pin, INPUT);
+    }
+
+    attachInterrupt(digitalPinToInterrupt(Pins::RADIO_CH1_STEERING),
+                    onCh1Edge, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(Pins::RADIO_CH2_THROTTLE),
+                    onCh2Edge, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(Pins::RADIO_CH3_BRUSH),
+                    onCh3Edge, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(Pins::RADIO_CH4_ACTUATOR),
+                    onCh4Edge, CHANGE);
+
+    begun_ = true;
 }
 
 RadioSnapshot RadioInput::read() const {
@@ -106,21 +135,32 @@ RadioSnapshot RadioInput::read() const {
     uint32_t lastPulseTimes[CHANNEL_COUNT];
     bool hasPulses[CHANNEL_COUNT];
 
+    // Скопировать volatile-переменные согласованно, пока ISR заблокированы.
     portENTER_CRITICAL(&captureMux);
+
     for (uint8_t i = 0; i < CHANNEL_COUNT; ++i) {
         pulseWidths[i] = captures[i].pulseWidthUs;
         lastPulseTimes[i] = captures[i].lastPulseTimeUs;
         hasPulses[i] = captures[i].hasPulse;
     }
+
     portEXIT_CRITICAL(&captureMux);
 
     const uint32_t nowUs = static_cast<uint32_t>(micros());
+
     RadioSnapshot snapshot;
-    snapshot.ch1 = makeReading(pulseWidths[0], lastPulseTimes[0], hasPulses[0], nowUs);
-    snapshot.ch2 = makeReading(pulseWidths[1], lastPulseTimes[1], hasPulses[1], nowUs);
-    snapshot.ch3 = makeReading(pulseWidths[2], lastPulseTimes[2], hasPulses[2], nowUs);
-    snapshot.ch4 = makeReading(pulseWidths[3], lastPulseTimes[3], hasPulses[3], nowUs);
-    snapshot.allChannelsValid = snapshot.ch1.valid && snapshot.ch2.valid &&
-                                snapshot.ch3.valid && snapshot.ch4.valid;
+    snapshot.ch1 = makeReading(pulseWidths[0], lastPulseTimes[0],
+                               hasPulses[0], nowUs);
+    snapshot.ch2 = makeReading(pulseWidths[1], lastPulseTimes[1],
+                               hasPulses[1], nowUs);
+    snapshot.ch3 = makeReading(pulseWidths[2], lastPulseTimes[2],
+                               hasPulses[2], nowUs);
+    snapshot.ch4 = makeReading(pulseWidths[3], lastPulseTimes[3],
+                               hasPulses[3], nowUs);
+
+    snapshot.allChannelsValid =
+        snapshot.ch1.valid && snapshot.ch2.valid &&
+        snapshot.ch3.valid && snapshot.ch4.valid;
+
     return snapshot;
 }
