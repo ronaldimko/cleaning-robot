@@ -64,10 +64,10 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
     }
 
     if (!result.neutral) {
+        // PWM and calibration are valid, but one or more controls are not
+        // centered. This is not a live signal-loss condition: wait for neutral.
         neutralTimerActive_ = false;
-        if (state_ != RadioSafetyState::SIGNAL_LOST) {
-            state_ = RadioSafetyState::WAIT_FOR_NEUTRAL;
-        }
+        state_ = RadioSafetyState::WAIT_FOR_NEUTRAL;
         result.state = state_;
         return result;
     }
