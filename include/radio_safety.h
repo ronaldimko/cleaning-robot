@@ -42,6 +42,9 @@ private:
     RadioSafetyState state_ = RadioSafetyState::WAIT_FOR_VALID_INPUTS;
     uint32_t neutralSinceMs_ = 0;
     bool neutralTimerActive_ = false;
+    // Только первый запуск после загрузки прошивки допускает работу без стартовой нейтрали.
+    // При восстановлении сигнала и после reset нейтральное подтверждение обязательно.
+    bool startupPending_ = true;
 
     bool allNeutral(float ch1, float ch2, float ch3, float ch4) const;
 };
