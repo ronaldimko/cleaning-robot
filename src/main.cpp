@@ -202,17 +202,19 @@ bool initializeI2cBuses() {
         }
     }
 
-    return primaryI2cInitialized && secondaryI2cInitialized;
+    // Шины независимы: неисправность одной не должна мешать проверке другой.
+    return primaryI2cInitialized || secondaryI2cInitialized;
 }
 
 bool initializeDacDevices() {
     if (!initializeI2cBuses()) {
+        Serial.println("ОШИБКА: обе I2C-шины недоступны.");
         return false;
     }
 
-    const bool leftFound = leftTrackDac.begin(Wire, 0x60);
-    const bool rightFound = rightTrackDac.begin(Wire, 0x61);
-    const bool brushFound = brushDac.begin(secondaryI2c, 0x60);
+    const bool leftFound = primaryI2cInitialized && leftTrackDac.begin(Wire, 0x60);
+    const bool rightFound = primaryI2cInitialized && rightTrackDac.begin(Wire, 0x61);
+    const bool brushFound = secondaryI2cInitialized && brushDac.begin(secondaryI2c, 0x60);
 
     Serial.print("MCP4725 LEFT I2C0/0x60: ");
     Serial.println(leftFound ? "FOUND" : "NOT FOUND");
