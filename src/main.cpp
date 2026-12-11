@@ -325,6 +325,9 @@ void handleCommand(const char* rawCommand) {
     }
 
     if (command == "cal save") {
+        // Запись NVS может временно задержать цикл: сохраняем только после
+        // снятия ARM и принудительного отключения доступных релейных выходов.
+        disarmForCalibrationChange();
         if (radioCalibration.save()) {
             Serial.println("Калибровка сохранена во внутреннюю память ESP32 (NVS).");
         } else {
