@@ -9,7 +9,7 @@ float clampUnit(float value) {
     return value;
 }
 
-bool finiteUnit(float value) {
+bool isValidUnit(float value) {
     return isfinite(value) && value >= -1.0f && value <= 1.0f;
 }
 }
@@ -17,17 +17,18 @@ bool finiteUnit(float value) {
 DriveCommand DriveMixer::mix(float throttle, float steering) {
     DriveCommand result;
 
-    if (!finiteUnit(throttle) || !finiteUnit(steering)) {
+    if (!isValidUnit(throttle) || !isValidUnit(steering)) {
         return result;
     }
 
+    // Tank mixing: L = T + S, R = T - S.
     float left = throttle + steering;
     float right = throttle - steering;
 
-    // Нормализация сохраняет соотношение скоростей при насыщении.
-    const float largest = fmaxf(1.0f, fmaxf(fabsf(left), fabsf(right)));
-    left /= largest;
-    right /= largest;
+    // Общая нормализация сохраняет соотношение L/R и не превышает ±1.
+    const float scale = fmaxf(1.0f, fmaxf(fabsf(left), fabsf(right)));
+    left /= scale;
+    right /= scale;
 
     result.left = clampUnit(left);
     result.right = clampUnit(right);
@@ -44,6 +45,7 @@ DriveController::DriveController(float slewPerSecond)
 
 float DriveController::approach(float current, float target, float maxDelta) {
     const float difference = target - current;
+
     if (difference > maxDelta) return current + maxDelta;
     if (difference < -maxDelta) return current - maxDelta;
     return target;
@@ -76,11 +78,10 @@ DriveCommand DriveController::update(float throttle,
     const uint32_t elapsedMs = nowMs - lastUpdateMs_;
     lastUpdateMs_ = nowMs;
 
-    // Ограничиваем расчётный интервал, чтобы после задержки цикла
-    // команда не совершала большой скачок.
-    const uint32_t boundedElapsedMs = elapsedMs > 100U ? 100U : elapsedMs;
-    const float maxDelta = slewPerSecond_ *
-                           (static_cast<float>(boundedElapsedMs) / 1000.0f);
+    // Не компенсировать длинную паузу резким скачком задания.
+    const uint32_t stepMs = elapsedMs > 100U ? 100U : elapsedMs;
+    const float maxDelta =
+        slewPerSecond_ * (static_cast<float>(stepMs) / 1000.0f);
 
     currentLeft_ = approach(currentLeft_, target.left, maxDelta);
     currentRight_ = approach(currentRight_, target.right, maxDelta);
