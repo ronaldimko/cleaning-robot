@@ -39,7 +39,7 @@ RelayController relayController(
     Config::RELAY_GPIO_OUTPUTS_ENABLED);
 
 // I2C-0: левый DAC 0x60 и правый DAC 0x61.
-// I2C-1: DAC щётки 0x60.
+// I2C-1: DAC щётки 0x61 (адрес подтверждён сканированием).
 Mcp4725Dac leftTrackDac;
 Mcp4725Dac rightTrackDac;
 Mcp4725Dac brushDac;
@@ -222,13 +222,13 @@ bool initializeDacDevices() {
 
     const bool leftFound = primaryI2cInitialized && leftTrackDac.begin(Wire, 0x60);
     const bool rightFound = primaryI2cInitialized && rightTrackDac.begin(Wire, 0x61);
-    const bool brushFound = secondaryI2cInitialized && brushDac.begin(secondaryI2c, 0x60);
+    const bool brushFound = secondaryI2cInitialized && brushDac.begin(secondaryI2c, 0x61);
 
     Serial.print("MCP4725 LEFT I2C0/0x60: ");
     Serial.println(leftFound ? "FOUND" : "NOT FOUND");
     Serial.print("MCP4725 RIGHT I2C0/0x61: ");
     Serial.println(rightFound ? "FOUND" : "NOT FOUND");
-    Serial.print("MCP4725 BRUSH I2C1/0x60: ");
+    Serial.print("MCP4725 BRUSH I2C1/0x61: ");
     Serial.println(brushFound ? "FOUND" : "NOT FOUND");
 
     return leftFound && rightFound && brushFound;
@@ -341,7 +341,7 @@ void printDacStatus() {
     Serial.println(leftTrackDac.probe() ? "ACK" : "NO ACK");
     Serial.print("  RIGHT I2C0 GPIO21/22 addr=0x61: ");
     Serial.println(rightTrackDac.probe() ? "ACK" : "NO ACK");
-    Serial.print("  BRUSH I2C1 GPIO18/19 addr=0x60: ");
+    Serial.print("  BRUSH I2C1 GPIO18/19 addr=0x61: ");
     Serial.println(brushDac.probe() ? "ACK" : "NO ACK");
     dacDevicesReady = leftTrackDac.isReady() && rightTrackDac.isReady() &&
                       brushDac.isReady();
@@ -682,7 +682,7 @@ void setup() {
     Serial.println(Config::BENCH_TEST_MODE
                        ? "BENCH MODE: only SSR1-SSR3 enabled; actuator PWM outputs stay INPUT."
                        : "NORMAL MODE: SSR4 remains unused.");
-    Serial.println("MCP4725 connected: I2C0 0x60 LEFT, 0x61 RIGHT; I2C1 0x60 BRUSH.");
+    Serial.println("MCP4725 connected: I2C0 0x60 LEFT, 0x61 RIGHT; I2C1 0x61 BRUSH.");
     Serial.println("IMPORTANT: with MCP4725 VCC=5V, use bidirectional I2C level shifter: ESP32 side 3.3V.");
     Serial.println("Never connect 5V-pulled SDA/SCL directly to ESP32 GPIO.");
     Serial.println("Radio-to-DAC control: CH1/CH2 -> Tank Mixing -> LEFT/RIGHT DAC; CH3 -> BRUSH DAC.");
