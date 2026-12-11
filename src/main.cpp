@@ -623,7 +623,7 @@ void loop() {
     const RelayOutputState relayState = relayController.update(relayRequests);
 
     // 6. Диагностика обновляется 4 раза в секунду, не блокируя цикл.
-    if (nowMs - lastDiagnosticMs >= 250) {
+    if (nowMs - lastDiagnosticMs >= Config::SERIAL_TELEMETRY_INTERVAL_MS) {
         lastDiagnosticMs = nowMs;
         printDiagnostics(snapshot, safetyStatus, drive, relayState,
                          brush, actuator, actuatorInput);
