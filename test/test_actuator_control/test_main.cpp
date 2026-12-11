@@ -23,6 +23,7 @@ void test_positive_ch4_requests_extension_only() {
         controller.update(0.6f, 100, true, true, false, false);
     TEST_ASSERT_TRUE(cmd.valid);
     TEST_ASSERT_TRUE(cmd.enable);
+    TEST_ASSERT_EQUAL_INT(1, cmd.direction);
     TEST_ASSERT_TRUE(cmd.rpwm > 0);
     TEST_ASSERT_EQUAL_UINT8(0, cmd.lpwm);
     TEST_ASSERT_EQUAL(static_cast<int>(ActuatorState::EXTENDING),
@@ -35,6 +36,7 @@ void test_negative_ch4_requests_retraction_only() {
     const ActuatorCommand cmd =
         controller.update(-0.6f, 100, true, true, false, false);
     TEST_ASSERT_TRUE(cmd.valid);
+    TEST_ASSERT_EQUAL_INT(-1, cmd.direction);
     TEST_ASSERT_EQUAL_UINT8(0, cmd.rpwm);
     TEST_ASSERT_TRUE(cmd.lpwm > 0);
     TEST_ASSERT_EQUAL(static_cast<int>(ActuatorState::RETRACTING),
@@ -119,6 +121,7 @@ void test_direction_change_has_zero_output_deadtime() {
     TEST_ASSERT_EQUAL_UINT8(0, cmd.lpwm);
     TEST_ASSERT_EQUAL(static_cast<int>(ActuatorState::DIRECTION_DEADTIME),
                       static_cast<int>(cmd.state));
+    TEST_ASSERT_EQUAL_INT(0, cmd.direction);
 
     cmd = controller.update(-0.6f, 299, true, true, false, false);
     TEST_ASSERT_EQUAL_UINT8(0, cmd.rpwm);
@@ -129,6 +132,7 @@ void test_direction_change_has_zero_output_deadtime() {
     TEST_ASSERT_EQUAL_UINT8(0, cmd.lpwm);
 
     cmd = controller.update(-0.6f, 400, true, true, false, false);
+    TEST_ASSERT_EQUAL_INT(-1, cmd.direction);
     TEST_ASSERT_TRUE(cmd.lpwm > 0);
     TEST_ASSERT_EQUAL_UINT8(0, cmd.rpwm);
 }
