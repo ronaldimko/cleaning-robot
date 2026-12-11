@@ -21,15 +21,15 @@ constexpr uint32_t RADIO_ARM_NEUTRAL_HOLD_MS = 1500;
 // Значение подлежит настройке после испытаний с конкретными контроллерами.
 constexpr float DRIVE_SLEW_PER_SECOND = 0.8f;
 
-// Релейные выходы реверса. По умолчанию SSR срабатывает от HIGH (3,3 В).
-// Если вход конкретного модуля активен LOW, изменить соответствующий флаг.
-// Электрическую совместимость входа SSR с 3,3 В проверить по маркировке/паспорту.
+// Полярность входов SSR задаётся после проверки конкретных модулей.
+// Значения false — предварительные, не подтверждённая характеристика SSR.
+// Пока модель/полярность и совместимость с 3,3 В не установлены, GPIO остаются INPUT.
 constexpr bool RELAY_CH1_ACTIVE_LOW = false;
 constexpr bool RELAY_CH2_ACTIVE_LOW = false;
 constexpr bool RELAY_CH3_ACTIVE_LOW = false;
 constexpr bool RELAY_CH4_ACTIVE_LOW = false;
 constexpr float RELAY_CHANNEL_REVERSE_THRESHOLD = 0.01f;
-constexpr bool RELAY_GPIO_OUTPUTS_ENABLED = true;
+constexpr bool RELAY_GPIO_OUTPUTS_ENABLED = false;
 
 // Параметры программного управления щёткой.
 // Времена реверса предварительные, не заменяют подтверждение остановки двигателя.

@@ -16,7 +16,8 @@
 namespace {
 RadioInput radioInput;
 TwoWire secondaryI2c(1);
-bool i2cBusesInitialized = false;
+bool primaryI2cInitialized = false;
+bool secondaryI2cInitialized = false;
 RadioCalibration radioCalibration;
 DriveController driveController(Config::DRIVE_SLEW_PER_SECOND);
 BrushController brushController(Config::BRUSH_SLEW_PER_SECOND,
@@ -195,21 +196,32 @@ void scanI2cBus(TwoWire& bus, const char* busName) {
 }
 
 void scanI2cBuses() {
-    // Только поиск адресов: команды записи в регистры DAC не выполняются.
-    if (!i2cBusesInitialized) {
-        const bool primaryOk = Wire.begin(Pins::I2C0_SDA, Pins::I2C0_SCL, 100000);
-        const bool secondaryOk = secondaryI2c.begin(
-            Pins::I2C1_SDA, Pins::I2C1_SCL, 100000);
-        i2cBusesInitialized = primaryOk && secondaryOk;
-
-        if (!primaryOk) Serial.println("ОШИБКА запуска I2C0.");
-        if (!secondaryOk) Serial.println("ОШИБКА запуска I2C1.");
-        if (!i2cBusesInitialized) return;
+    // Поиск адресов не записывает значения в DAC. Шины инициализируются
+    // независимо: неисправность одной не мешает проверке второй.
+    if (!primaryI2cInitialized) {
+        primaryI2cInitialized =
+            Wire.begin(Pins::I2C0_SDA, Pins::I2C0_SCL, 100000);
+        if (!primaryI2cInitialized) {
+            Serial.println("ОШИБКА запуска I2C0.");
+        }
     }
 
-    scanI2cBus(Wire, "0 (GPIO21/22)");
-    scanI2cBus(secondaryI2c, "1 (GPIO18/19)");
-    Serial.println("Сканирование завершено. DAC output не изменялся.");
+    if (!secondaryI2cInitialized) {
+        secondaryI2cInitialized =
+            secondaryI2c.begin(Pins::I2C1_SDA, Pins::I2C1_SCL, 100000);
+        if (!secondaryI2cInitialized) {
+            Serial.println("ОШИБКА запуска I2C1.");
+        }
+    }
+
+    if (primaryI2cInitialized) {
+        scanI2cBus(Wire, "0 (GPIO21/22)");
+    }
+    if (secondaryI2cInitialized) {
+        scanI2cBus(secondaryI2c, "1 (GPIO18/19)");
+    }
+
+    Serial.println("Сканирование завершено. Запись в DAC не выполнялась.");
 }
 
 void printCalibrationStatus() {
@@ -277,6 +289,9 @@ void handleCommand(const char* rawCommand) {
     }
 
     if (command == "i2c scan") {
+        // Сканирование может занять время: на время команды снять ARM
+        // и принудительно выключить доступные релейные выходы.
+        disarmForCalibrationChange();
         scanI2cBuses();
         return;
     }
@@ -414,7 +429,9 @@ void setup() {
     Serial.println("CH1 GPIO34 | CH2 GPIO35 | CH3 GPIO32 | CH4 GPIO33");
     Serial.println("Нормализованные значения доступны только после успешной калибровки.");
     Serial.println("SSR1->CH1 GPIO16 | SSR2->CH2 GPIO17 | SSR3->CH3 GPIO13 | SSR4->CH4 GPIO23.");
-    Serial.println("SSR outputs initialized inactive; CH4 is additionally safety-gated.");
+    Serial.println(Config::RELAY_GPIO_OUTPUTS_ENABLED
+                       ? "SSR GPIO outputs enabled; polarity must match verified modules."
+                       : "SSR GPIO outputs DISABLED: pins remain INPUT until interface is verified.");
     Serial.println("DAC outputs and actuator bridge remain disabled.");
     Serial.println("Общая блокировка: калибровка + все CH1-CH4 валидны + нейтраль 1500 мс.");
     Serial.println("CH4 -> расчёт BTS7960 заблокирован до проверки концевиков.");

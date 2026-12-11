@@ -12,15 +12,14 @@ RelayController::RelayController(uint8_t ch1Pin, uint8_t ch2Pin,
       outputsEnabled_(outputsEnabled) {}
 
 void RelayController::writeRelay(uint8_t index, bool active) {
-    if (index >= RELAY_COUNT) {
+    // Не трогать GPIO, пока электрическая совместимость SSR не подтверждена.
+    if (!outputsEnabled_ || index >= RELAY_COUNT) {
         return;
     }
 
-    const bool outputActive = outputsEnabled_ && active;
     const uint8_t inactiveLevel = activeLow_[index] ? HIGH : LOW;
     const uint8_t activeLevel = activeLow_[index] ? LOW : HIGH;
-
-    digitalWrite(pins_[index], outputActive ? activeLevel : inactiveLevel);
+    digitalWrite(pins_[index], active ? activeLevel : inactiveLevel);
 }
 
 void RelayController::begin() {
@@ -28,12 +27,21 @@ void RelayController::begin() {
         return;
     }
 
-    // Сначала выставить уровень OFF в выходном регистре, затем включить OUTPUT.
-    // Аппаратные подтяжки всё равно нужны на время reset/boot ESP32.
+    if (!outputsEnabled_) {
+        // Без подтверждённой полярности оставить GPIO высокоомными.
+        // На аппаратной стороне нужны подтяжки к гарантированному OFF.
+        for (uint8_t i = 0; i < RELAY_COUNT; ++i) {
+            pinMode(pins_[i], INPUT);
+        }
+        begun_ = true;
+        state_ = RelayOutputState{};
+        return;
+    }
+
+    // После проверки SSR сначала выставить OFF, затем включить OUTPUT.
     for (uint8_t i = 0; i < RELAY_COUNT; ++i) {
         digitalWrite(pins_[i], activeLow_[i] ? HIGH : LOW);
     }
-
     for (uint8_t i = 0; i < RELAY_COUNT; ++i) {
         pinMode(pins_[i], OUTPUT);
     }
@@ -44,7 +52,7 @@ void RelayController::begin() {
 
 RelayOutputState RelayController::update(const RelayRequests& requests) {
     // Не принимать команды до инициализации, при общей блокировке
-    // или если физические релейные выходы отключены в конфигурации.
+    // или если релейные выходы выключены в конфигурации.
     if (!begun_ || !outputsEnabled_ || !requests.permitted) {
         forceInactive();
         return state_;
@@ -60,18 +68,13 @@ RelayOutputState RelayController::update(const RelayRequests& requests) {
     writeRelay(1, state_.ch2Reverse);
     writeRelay(2, state_.ch3Reverse);
     writeRelay(3, state_.ch4Reverse);
-
     return state_;
 }
 
 void RelayController::forceInactive() {
-    state_.ch1Reverse = false;
-    state_.ch2Reverse = false;
-    state_.ch3Reverse = false;
-    state_.ch4Reverse = false;
-    state_.enabled = false;
+    state_ = RelayOutputState{};
 
-    if (!begun_) {
+    if (!begun_ || !outputsEnabled_) {
         return;
     }
 
@@ -79,4 +82,3 @@ void RelayController::forceInactive() {
         writeRelay(i, false);
     }
 }
-

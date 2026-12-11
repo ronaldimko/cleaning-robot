@@ -98,8 +98,12 @@ bool RadioCalibration::save() {
         return false;
     }
 
-    // Сначала стираем маркер версии: частичная запись не будет загружена как готовая.
-    preferences.remove("version");
+    // Маркер версии подтверждает целостность полного набора параметров.
+    // Если старый маркер не удалить, частичная перезапись может выглядеть валидной.
+    if (preferences.isKey("version") && !preferences.remove("version")) {
+        preferences.end();
+        return false;
+    }
 
     bool success = true;
     for (uint8_t i = 0; i < CHANNEL_COUNT; ++i) {
