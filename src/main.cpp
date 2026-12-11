@@ -12,6 +12,7 @@
 #include "radio_safety.h"
 #include "relay_control.h"
 #include "relay_mapping.h"
+#include "mcp4725_dac.h"
 
 namespace {
 RadioInput radioInput;
@@ -34,6 +35,12 @@ RelayController relayController(
     Config::RELAY_CH1_ACTIVE_LOW, Config::RELAY_CH2_ACTIVE_LOW,
     Config::RELAY_CH3_ACTIVE_LOW,
     Config::RELAY_GPIO_OUTPUTS_ENABLED);
+
+// I2C-0: левый DAC 0x60 и правый DAC 0x61.
+// I2C-1: DAC щётки 0x60.
+Mcp4725Dac leftTrackDac;
+Mcp4725Dac rightTrackDac;
+Mcp4725Dac brushDac;
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 char commandBuffer[96];
@@ -177,6 +184,97 @@ bool captureNeutralCenters() {
 }
 
 
+bool initializeI2cBuses() {
+    if (!primaryI2cInitialized) {
+        primaryI2cInitialized =
+            Wire.begin(Pins::I2C0_SDA, Pins::I2C0_SCL, 100000);
+        if (!primaryI2cInitialized) {
+            Serial.println("ОШИБКА запуска I2C0 (GPIO21/22).");
+        }
+    }
+
+    if (!secondaryI2cInitialized) {
+        secondaryI2cInitialized =
+            secondaryI2c.begin(Pins::I2C1_SDA, Pins::I2C1_SCL, 100000);
+        if (!secondaryI2cInitialized) {
+            Serial.println("ОШИБКА запуска I2C1 (GPIO18/19).");
+        }
+    }
+
+    return primaryI2cInitialized && secondaryI2cInitialized;
+}
+
+bool initializeDacDevices() {
+    if (!initializeI2cBuses()) {
+        return false;
+    }
+
+    const bool leftFound = leftTrackDac.begin(Wire, 0x60);
+    const bool rightFound = rightTrackDac.begin(Wire, 0x61);
+    const bool brushFound = brushDac.begin(secondaryI2c, 0x60);
+
+    Serial.print("MCP4725 LEFT I2C0/0x60: ");
+    Serial.println(leftFound ? "FOUND" : "NOT FOUND");
+    Serial.print("MCP4725 RIGHT I2C0/0x61: ");
+    Serial.println(rightFound ? "FOUND" : "NOT FOUND");
+    Serial.print("MCP4725 BRUSH I2C1/0x60: ");
+    Serial.println(brushFound ? "FOUND" : "NOT FOUND");
+
+    return leftFound && rightFound && brushFound;
+}
+
+bool writeDacCode(Mcp4725Dac& dac, const char* name, uint16_t code) {
+    const bool ok = dac.writeRaw(code);
+    Serial.print("DAC ");
+    Serial.print(name);
+    Serial.print(" code=");
+    Serial.print(code);
+    Serial.print("/4095 (");
+    Serial.print((static_cast<float>(code) * 100.0f) / 4095.0f, 1);
+    Serial.print("%): ");
+    Serial.println(ok ? "WRITE OK" : "WRITE FAILED - check I2C/address/power");
+    return ok;
+}
+
+void zeroAllDacsAtStartup() {
+    initializeDacDevices();
+
+    // Нулевой код записывается только в volatile DAC register.
+    // EEPROM модуля не перезаписывается.
+    const bool leftZero = leftTrackDac.writeRaw(0);
+    const bool rightZero = rightTrackDac.writeRaw(0);
+    const bool brushZero = brushDac.writeRaw(0);
+
+    Serial.println("MCP4725 startup zero:");
+    Serial.print("  LEFT: "); Serial.println(leftZero ? "OK" : "NO ACK");
+    Serial.print("  RIGHT: "); Serial.println(rightZero ? "OK" : "NO ACK");
+    Serial.print("  BRUSH: "); Serial.println(brushZero ? "OK" : "NO ACK");
+}
+
+void printDacStatus() {
+    Serial.println("MCP4725 status:");
+    Serial.print("  LEFT  I2C0 GPIO21/22 addr=0x60: ");
+    Serial.println(leftTrackDac.probe() ? "ACK" : "NO ACK");
+    Serial.print("  RIGHT I2C0 GPIO21/22 addr=0x61: ");
+    Serial.println(rightTrackDac.probe() ? "ACK" : "NO ACK");
+    Serial.print("  BRUSH I2C1 GPIO18/19 addr=0x60: ");
+    Serial.println(brushDac.probe() ? "ACK" : "NO ACK");
+}
+
+bool writeNamedDac(const char* name, uint16_t code) {
+    if (strcmp(name, "left") == 0) {
+        return writeDacCode(leftTrackDac, "LEFT", code);
+    }
+    if (strcmp(name, "right") == 0) {
+        return writeDacCode(rightTrackDac, "RIGHT", code);
+    }
+    if (strcmp(name, "brush") == 0) {
+        return writeDacCode(brushDac, "BRUSH", code);
+    }
+    Serial.println("Неизвестный DAC. Используйте left, right или brush.");
+    return false;
+}
+
 void scanI2cBus(TwoWire& bus, const char* busName) {
     Serial.print("I2C ");
     Serial.print(busName);
@@ -200,23 +298,8 @@ void scanI2cBus(TwoWire& bus, const char* busName) {
 }
 
 void scanI2cBuses() {
-    // Поиск адресов не записывает значения в DAC. Шины инициализируются
-    // независимо: неисправность одной не мешает проверке второй.
-    if (!primaryI2cInitialized) {
-        primaryI2cInitialized =
-            Wire.begin(Pins::I2C0_SDA, Pins::I2C0_SCL, 100000);
-        if (!primaryI2cInitialized) {
-            Serial.println("ОШИБКА запуска I2C0.");
-        }
-    }
-
-    if (!secondaryI2cInitialized) {
-        secondaryI2cInitialized =
-            secondaryI2c.begin(Pins::I2C1_SDA, Pins::I2C1_SCL, 100000);
-        if (!secondaryI2cInitialized) {
-            Serial.println("ОШИБКА запуска I2C1.");
-        }
-    }
+    // Поиск адресов не записывает значения в DAC.
+    initializeI2cBuses();
 
     if (primaryI2cInitialized) {
         scanI2cBus(Wire, "0 (GPIO21/22)");
@@ -267,7 +350,14 @@ void printHelp() {
     Serial.println("  cal invert <1-4> <on|off>    - инвертировать направление канала");
     Serial.println("  cal save                     - сохранить калибровку в NVS");
     Serial.println("  cal reset                    - удалить сохранённую калибровку");
-    Serial.println("  i2c scan                     - поиск устройств на I2C0 и I2C1 (без записи в DAC)");
+    Serial.println("  i2c scan                     - поиск I2C-адресов (без записи в DAC)");
+    Serial.println("  dac status                   - проверить три MCP4725");
+    Serial.println("  dac zero                     - записать ноль во все три DAC");
+    Serial.println("  dac left <0-4095>            - задать тестовый код левого DAC");
+    Serial.println("  dac right <0-4095>           - задать тестовый код правого DAC");
+    Serial.println("  dac brush <0-4095>           - задать тестовый код DAC щётки");
+    Serial.println("  dac all <0-4095>             - задать одинаковый тестовый код всем DAC");
+    Serial.println("ТЕСТ DAC: моторные контроллеры и двигатели должны быть физически отключены.");
     Serial.println();
     Serial.println("Порядок: cal center -> cal range start -> пройти полный ход каждого органа");
     Serial.println("управления -> cal range stop -> cal status -> cal save.");
@@ -297,6 +387,55 @@ void handleCommand(const char* rawCommand) {
         // и принудительно выключить доступные релейные выходы.
         disarmForCalibrationChange();
         scanI2cBuses();
+        return;
+    }
+
+    if (command.startsWith("dac ")) {
+        // Ручная проверка DAC выполняется только с отключёнными
+        // моторными контроллерами/двигателями. Снимаем разрешение радио.
+        disarmForCalibrationChange();
+
+        if (command == "dac status") {
+            initializeDacDevices();
+            printDacStatus();
+            return;
+        }
+
+        if (command == "dac zero") {
+            initializeDacDevices();
+            const bool leftOk = writeDacCode(leftTrackDac, "LEFT", 0);
+            const bool rightOk = writeDacCode(rightTrackDac, "RIGHT", 0);
+            const bool brushOk = writeDacCode(brushDac, "BRUSH", 0);
+            Serial.println((leftOk && rightOk && brushOk)
+                               ? "Все DAC установлены в ноль."
+                               : "Не все DAC подтвердили запись; проверьте I2C.");
+            return;
+        }
+
+        char dacName[12] = {0};
+        int requestedCode = -1;
+        if (sscanf(command.c_str(), "dac %11s %d", dacName, &requestedCode) == 2) {
+            if (requestedCode < 0 || requestedCode > 4095) {
+                Serial.println("Код DAC должен быть в диапазоне 0..4095.");
+                return;
+            }
+
+            initializeDacDevices();
+            const uint16_t code = static_cast<uint16_t>(requestedCode);
+            if (strcmp(dacName, "all") == 0) {
+                const bool leftOk = writeDacCode(leftTrackDac, "LEFT", code);
+                const bool rightOk = writeDacCode(rightTrackDac, "RIGHT", code);
+                const bool brushOk = writeDacCode(brushDac, "BRUSH", code);
+                Serial.println((leftOk && rightOk && brushOk)
+                                   ? "Все три DAC записаны."
+                                   : "Не все DAC подтвердили запись; проверьте I2C.");
+            } else {
+                writeNamedDac(dacName, code);
+            }
+            return;
+        }
+
+        Serial.println("Команды: dac status | dac zero | dac left/right/brush <0..4095> | dac all <0..4095>");
         return;
     }
 
@@ -428,6 +567,10 @@ void setup() {
     delay(150);
     radioInput.begin();
 
+    // При старте пытаемся инициализировать все три MCP4725 и записать
+    // нулевой код в volatile DAC register. EEPROM микросхем не изменяется.
+    zeroAllDacsAtStartup();
+
     if (radioCalibration.load()) {
         Serial.println("Сохранённая калибровка загружена из NVS.");
     } else {
@@ -445,7 +588,8 @@ void setup() {
     Serial.println(Config::BENCH_TEST_MODE
                        ? "BENCH MODE: only SSR1-SSR3 enabled; actuator PWM outputs stay INPUT."
                        : "NORMAL MODE: SSR4 remains unused.");
-    Serial.println("DAC outputs are calculation-only: MCP4725 writes are not implemented yet.");
+    Serial.println("MCP4725 connected: I2C0 0x60 LEFT, 0x61 RIGHT; I2C1 0x60 BRUSH.");
+    Serial.println("Radio-to-DAC control is NOT enabled yet; use 'dac ...' commands for meter tests.");
     Serial.println("Actuator bridge PWM/ENABLE remains disabled; GPIO25/26/27 stay INPUT.");
     Serial.println("Старт: ARM сразу после загрузки калибровки и первого валидного PWM CH1-CH4.");
     Serial.println("После потери сигнала/изменения калибровки повторный ARM только после нейтрали 250 мс.");
