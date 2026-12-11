@@ -422,6 +422,112 @@ void setup() {
     printHelp();
 }
 
+// Печать диагностических данных вынесена из loop(), чтобы цикл управления
+// оставался коротким и в нём было видно только последовательность обработки.
+void printDiagnostics(const RadioSnapshot& snapshot,
+                     const RadioSafetyStatus& safety,
+                     const DriveCommand& drive,
+                     const RelayOutputState& relays,
+                     const BrushCommand& brush,
+                     const ActuatorCommand& actuator,
+                     const CalibratedChannel& actuatorInput) {
+    printChannel("CH1", 0, snapshot.ch1);
+    Serial.print(" | ");
+    printChannel("CH2", 1, snapshot.ch2);
+    Serial.print(" | ");
+    printChannel("CH3", 2, snapshot.ch3);
+    Serial.print(" | ");
+    printChannel("CH4", 3, snapshot.ch4);
+
+    Serial.print(" | all PWM valid: ");
+    Serial.print(snapshot.allChannelsValid ? "YES" : "NO");
+    Serial.print(" | SAFETY=");
+
+    switch (safety.state) {
+        case RadioSafetyState::WAIT_FOR_VALID_INPUTS:
+            Serial.print("WAIT_FOR_VALID_INPUTS"); break;
+        case RadioSafetyState::WAIT_FOR_NEUTRAL:
+            Serial.print("WAIT_FOR_NEUTRAL"); break;
+        case RadioSafetyState::ARMING_NEUTRAL:
+            Serial.print("ARMING_NEUTRAL"); break;
+        case RadioSafetyState::ARMED:
+            Serial.print("ARMED"); break;
+        case RadioSafetyState::SIGNAL_LOST:
+            Serial.print("SIGNAL_LOST"); break;
+    }
+
+    Serial.print(" neutral_ms=");
+    Serial.print(safety.neutralStableMs);
+    Serial.print(" | DRIVE ");
+    if (drive.valid) {
+        Serial.print("L=");
+        Serial.print(drive.left, 3);
+        Serial.print(" R=");
+        Serial.println(drive.right, 3);
+    } else {
+        Serial.println("BLOCKED (GLOBAL SAFETY / CH1 / CH2)");
+    }
+
+    Serial.print(" | SSR_OUTPUTS ");
+    Serial.print("SSR1_CH1_GPIO16=");
+    Serial.print(relays.ch1Reverse ? "ACTIVE" : "INACTIVE");
+    Serial.print(" SSR2_CH2_GPIO17=");
+    Serial.print(relays.ch2Reverse ? "ACTIVE" : "INACTIVE");
+    Serial.print(" SSR3_CH3_GPIO13=");
+    Serial.print(relays.ch3Reverse ? "ACTIVE" : "INACTIVE");
+    Serial.print(" SSR4_CH4_GPIO23=");
+    Serial.println(relays.ch4Reverse ? "ACTIVE" : "INACTIVE");
+
+    Serial.print("BRUSH ");
+    if (brush.valid) {
+        Serial.print("DAC_CMD=");
+        Serial.print(brush.speed, 3);
+        Serial.print(" SSR3_REVERSE_REQUEST=");
+        Serial.print(brush.reverse ? "ON" : "OFF");
+        Serial.print(" STATE=");
+
+        switch (brush.state) {
+            case BrushState::IDLE: Serial.println("IDLE"); break;
+            case BrushState::RUNNING: Serial.println("RUNNING"); break;
+            case BrushState::RAMPING_DOWN_FOR_REVERSAL: Serial.println("RAMP_DOWN"); break;
+            case BrushState::STOP_DWELL: Serial.println("STOP_DWELL"); break;
+            case BrushState::CONTACT_SETTLE: Serial.println("CONTACT_SETTLE"); break;
+        }
+    } else {
+        Serial.println("BLOCKED (GLOBAL SAFETY / CH3)");
+    }
+
+    Serial.print("ACTUATOR CH4_REQUEST=");
+    if (actuatorInput.valid && snapshot.ch4.valid) {
+        Serial.print(actuatorInput.value, 3);
+    } else {
+        Serial.print("INVALID");
+    }
+    Serial.print(" DIRECTION=");
+    Serial.print(actuator.direction);
+    Serial.print(" RPWM_CMD=");
+    Serial.print(actuator.rpwm);
+    Serial.print(" LPWM_CMD=");
+    Serial.print(actuator.lpwm);
+    Serial.print(" ENABLE_REQUEST=");
+    Serial.print(actuator.enable ? "ON" : "OFF");
+    Serial.print(" STATE=");
+
+    switch (actuator.state) {
+        case ActuatorState::STOPPED: Serial.println("STOPPED"); break;
+        case ActuatorState::EXTENDING: Serial.println("EXTENDING"); break;
+        case ActuatorState::RETRACTING: Serial.println("RETRACTING"); break;
+        case ActuatorState::RAMP_DOWN: Serial.println("RAMP_DOWN"); break;
+        case ActuatorState::DIRECTION_DEADTIME: Serial.println("DIRECTION_DEADTIME"); break;
+        case ActuatorState::BLOCKED_SIGNAL: Serial.println("BLOCKED_SIGNAL"); break;
+        case ActuatorState::BLOCKED_GLOBAL_SAFETY: Serial.println("BLOCKED_GLOBAL_SAFETY"); break;
+        case ActuatorState::BLOCKED_LIMITS_NOT_CONFIGURED:
+            Serial.println("BLOCKED_LIMITS_NOT_CONFIGURED"); break;
+        case ActuatorState::BLOCKED_LIMIT: Serial.println("BLOCKED_LIMIT"); break;
+        case ActuatorState::FAULT_BOTH_LIMITS: Serial.println("FAULT_BOTH_LIMITS"); break;
+    }
+}
+
 void loop() {
     // 1. Обслужить команды пользователя и получить свежие PWM-импульсы.
     pollSerialCommands();
@@ -481,92 +587,11 @@ void loop() {
 
     const RelayOutputState relayState = relayController.update(relayRequests);
 
-    // 6. Диагностика обновляется 4 раза в секунду, чтобы не засорять UART.
+    // 6. Диагностика обновляется 4 раза в секунду, не блокируя цикл.
     if (nowMs - lastDiagnosticMs >= 250) {
         lastDiagnosticMs = nowMs;
-
-        printChannel("CH1", 0, snapshot.ch1);
-        Serial.print(" | ");
-        printChannel("CH2", 1, snapshot.ch2);
-        Serial.print(" | ");
-        printChannel("CH3", 2, snapshot.ch3);
-        Serial.print(" | ");
-        printChannel("CH4", 3, snapshot.ch4);
-        Serial.print(" | all PWM valid: ");
-        Serial.print(snapshot.allChannelsValid ? "YES" : "NO");
-        Serial.print(" | SAFETY=");
-        switch (safetyStatus.state) {
-            case RadioSafetyState::WAIT_FOR_VALID_INPUTS: Serial.print("WAIT_FOR_VALID_INPUTS"); break;
-            case RadioSafetyState::WAIT_FOR_NEUTRAL: Serial.print("WAIT_FOR_NEUTRAL"); break;
-            case RadioSafetyState::ARMING_NEUTRAL: Serial.print("ARMING_NEUTRAL"); break;
-            case RadioSafetyState::ARMED: Serial.print("ARMED"); break;
-            case RadioSafetyState::SIGNAL_LOST: Serial.print("SIGNAL_LOST"); break;
-        }
-        Serial.print(" neutral_ms=");
-        Serial.print(safetyStatus.neutralStableMs);
-        Serial.print(" | DRIVE ");
-        if (drive.valid) {
-            Serial.print("L=");
-            Serial.print(drive.left, 3);
-            Serial.print(" R=");
-            Serial.println(drive.right, 3);
-        } else {
-            Serial.println("BLOCKED (GLOBAL SAFETY / CH1 / CH2)");
-        }
-
-        Serial.print(" | SSR_OUTPUTS ");
-        Serial.print("SSR1_CH1_GPIO16=");
-        Serial.print(relayState.ch1Reverse ? "ACTIVE" : "INACTIVE");
-        Serial.print(" SSR2_CH2_GPIO17=");
-        Serial.print(relayState.ch2Reverse ? "ACTIVE" : "INACTIVE");
-        Serial.print(" SSR3_CH3_GPIO13=");
-        Serial.print(relayState.ch3Reverse ? "ACTIVE" : "INACTIVE");
-        Serial.print(" SSR4_CH4_GPIO23=");
-        Serial.println(relayState.ch4Reverse ? "ACTIVE" : "INACTIVE");
-
-        Serial.print("BRUSH ");
-        if (brush.valid) {
-            Serial.print("DAC_CMD=");
-            Serial.print(brush.speed, 3);
-            Serial.print(" SSR3_REVERSE_REQUEST=");
-            Serial.print(brush.reverse ? "ON" : "OFF");
-            Serial.print(" STATE=");
-            switch (brush.state) {
-                case BrushState::IDLE: Serial.println("IDLE"); break;
-                case BrushState::RUNNING: Serial.println("RUNNING"); break;
-                case BrushState::RAMPING_DOWN_FOR_REVERSAL: Serial.println("RAMP_DOWN"); break;
-                case BrushState::STOP_DWELL: Serial.println("STOP_DWELL"); break;
-                case BrushState::CONTACT_SETTLE: Serial.println("CONTACT_SETTLE"); break;
-            }
-        } else {
-            Serial.println("BLOCKED (GLOBAL SAFETY / CH3)");
-        }
-
-        Serial.print("ACTUATOR CH4_REQUEST=");
-        if (actuatorInput.valid && snapshot.ch4.valid) {
-            Serial.print(actuatorInput.value, 3);
-        } else {
-            Serial.print("INVALID");
-        }
-        Serial.print(" RPWM_CMD=");
-        Serial.print(actuator.rpwm);
-        Serial.print(" LPWM_CMD=");
-        Serial.print(actuator.lpwm);
-        Serial.print(" ENABLE_REQUEST=");
-        Serial.print(actuator.enable ? "ON" : "OFF");
-        Serial.print(" STATE=");
-        switch (actuator.state) {
-            case ActuatorState::STOPPED: Serial.println("STOPPED"); break;
-            case ActuatorState::EXTENDING: Serial.println("EXTENDING"); break;
-            case ActuatorState::RETRACTING: Serial.println("RETRACTING"); break;
-            case ActuatorState::RAMP_DOWN: Serial.println("RAMP_DOWN"); break;
-            case ActuatorState::DIRECTION_DEADTIME: Serial.println("DIRECTION_DEADTIME"); break;
-            case ActuatorState::BLOCKED_SIGNAL: Serial.println("BLOCKED_SIGNAL"); break;
-            case ActuatorState::BLOCKED_GLOBAL_SAFETY: Serial.println("BLOCKED_GLOBAL_SAFETY"); break;
-            case ActuatorState::BLOCKED_LIMITS_NOT_CONFIGURED: Serial.println("BLOCKED_LIMITS_NOT_CONFIGURED"); break;
-            case ActuatorState::BLOCKED_LIMIT: Serial.println("BLOCKED_LIMIT"); break;
-            case ActuatorState::FAULT_BOTH_LIMITS: Serial.println("FAULT_BOTH_LIMITS"); break;
-        }
+        printDiagnostics(snapshot, safetyStatus, drive, relayState,
+                         brush, actuator, actuatorInput);
     }
 
     if (radioCalibration.isCapturingRange() && nowMs - lastRangeNoticeMs >= 2000) {
