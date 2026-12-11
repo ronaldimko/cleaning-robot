@@ -9,6 +9,7 @@ enum class ActuatorState : uint8_t {
     RAMP_DOWN,
     DIRECTION_DEADTIME,
     BLOCKED_SIGNAL,
+    BLOCKED_GLOBAL_SAFETY,
     BLOCKED_LIMITS_NOT_CONFIGURED,
     BLOCKED_LIMIT,
     FAULT_BOTH_LIMITS
@@ -49,7 +50,8 @@ public:
                            bool inputValid,
                            bool limitsValid,
                            bool extendLimitActive,
-                           bool retractLimitActive);
+                           bool retractLimitActive,
+                           bool controlPermitted = true);
 
     void reset();
     float getSpeed() const;
