@@ -5,6 +5,8 @@ namespace Config {
 constexpr uint32_t SERIAL_BAUD = 115200;
 // Частота вывода диагностической телеметрии в Serial Monitor: 1 раз в секунду.
 constexpr uint32_t SERIAL_TELEMETRY_INTERVAL_MS = 1000;
+// Частота обновления трёх физических MCP4725 от радиоуправления.
+constexpr uint32_t DAC_UPDATE_INTERVAL_MS = 20;
 // MC8RE-V2 PWM: nominal 1000-2000 us; with trim/mixing may be 880-2120 us.
 // These are broad plausibility bounds, not joystick calibration endpoints.
 constexpr uint16_t RADIO_MIN_VALID_PULSE_US = 800;
