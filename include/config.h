@@ -50,18 +50,12 @@ constexpr float BRUSH_ACTIVATION_THRESHOLD = 0.01f;
 
 // Параметры программного управления линейным актуатором BTS7960.
 // Предварительные значения для стендовой отладки, не параметры силовой части.
-constexpr float ACTUATOR_SLEW_PER_SECOND = 1.0f;
+constexpr float ACTUATOR_SLEW_PER_SECOND = 4.0f;
 constexpr uint32_t ACTUATOR_DIRECTION_DEADTIME_MS = 150;
 constexpr float ACTUATOR_ACTIVATION_THRESHOLD = 0.01f;
-// Штатное управление остаётся выключено до полноценной интеграции концевиков.
-constexpr bool ACTUATOR_LIMITS_CONFIGURED = false;
-constexpr bool ACTUATOR_OUTPUTS_ENABLED = false;
-
-// Отдельный наладочный режим: разрешается только явной командой Serial,
-// после нейтрали всех каналов, с ограниченной скважностью и коротким jog.
-constexpr bool ACTUATOR_COMMISSIONING_MODE = true;
-constexpr uint8_t ACTUATOR_COMMISSIONING_MAX_PWM = 64; // 25% от диапазона 8 бит.
-constexpr uint32_t ACTUATOR_COMMISSIONING_NEUTRAL_HOLD_MS = 250;
-constexpr uint32_t ACTUATOR_COMMISSIONING_ARM_TIMEOUT_MS = 10000;
-constexpr uint32_t ACTUATOR_COMMISSIONING_MAX_JOG_MS = 1200;
+// Штатное управление CH4 через BTS7960 включено.
+// Ожидается, что встроенные концевики актуатора исправны и аппаратно отключают
+// питание двигателя на обоих крайних положениях. ESP32 внешние концевики не читает.
+constexpr bool ACTUATOR_LIMITS_CONFIGURED = true;
+constexpr bool ACTUATOR_OUTPUTS_ENABLED = true;
 }
