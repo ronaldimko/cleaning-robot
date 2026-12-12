@@ -872,8 +872,8 @@ void setup() {
                        ? "SSR GPIO outputs ENABLED (bench): GPIO16/17/13."
                        : "SSR GPIO outputs DISABLED: pins remain INPUT.");
     Serial.println(Config::BENCH_TEST_MODE
-                       ? "BENCH MODE: only SSR1-SSR3 enabled; actuator PWM outputs stay INPUT."
-                       : "NORMAL MODE: SSR4 remains unused.");
+                       ? "BENCH MODE: SSR1-SSR3 enabled; BTS7960 EN remains LOW unless safety gates are opened."
+                       : "NORMAL MODE: SSR4 unused; BTS7960 remains protected by actuator safety gates.");
     Serial.println("MCP4725 connected: I2C0 0x60 LEFT, 0x61 RIGHT; I2C1 0x61 BRUSH.");
     Serial.println("IMPORTANT: with MCP4725 VCC=5V, use bidirectional I2C level shifter: ESP32 side 3.3V.");
     Serial.println("Never connect 5V-pulled SDA/SCL directly to ESP32 GPIO.");
