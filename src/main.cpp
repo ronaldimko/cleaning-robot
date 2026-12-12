@@ -224,6 +224,10 @@ void serviceBts7960IoTest(uint32_t nowMs) {
 }
 
 void requestActuatorCommissioningArm() {
+    if (btsIoTestActive) {
+        Serial.println("Сначала завершите bts io test командой 'bts io stop'.");
+        return;
+    }
     if (!Config::ACTUATOR_COMMISSIONING_MODE || !btsPwmReady) {
         Serial.println("Наладочный режим актуатора недоступен: проверьте конфигурацию и PWM BTS7960.");
         return;
