@@ -16,6 +16,10 @@
 #include "relay_mapping.h"
 #include "mcp4725_dac.h"
 
+#if __has_include(<esp_arduino_version.h>)
+#include <esp_arduino_version.h>
+#endif
+
 namespace {
 RadioInput radioInput;
 TwoWire secondaryI2c(1);
@@ -52,6 +56,20 @@ uint16_t lastRightDacCode = 0;
 uint16_t lastBrushDacCode = 0;
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
+
+// BTS7960: RPWM/LPWM на GPIO25/26, объединённые R_EN/L_EN на GPIO27.
+// 20 кГц укладываются в паспортную возможность BTS7960 (до 25 кГц).
+constexpr uint32_t BTS7960_PWM_FREQUENCY_HZ = 20000;
+constexpr uint8_t BTS7960_PWM_RESOLUTION_BITS = 8;
+constexpr uint8_t BTS7960_PWM_MAX_DUTY = 255;
+constexpr uint8_t BTS7960_RPWM_CHANNEL = 6;
+constexpr uint8_t BTS7960_LPWM_CHANNEL = 7;
+constexpr uint8_t BTS7960_IO_TEST_DUTY = 64; // 25%, только при EN=LOW.
+constexpr uint32_t BTS7960_IO_TEST_STEP_MS = 700;
+bool btsPwmReady = false;
+bool btsIoTestActive = false;
+uint8_t btsIoTestStage = 0;
+uint32_t btsIoTestStageStartedMs = 0;
 char commandBuffer[96];
 size_t commandLength = 0;
 
@@ -62,10 +80,152 @@ void releasePowerStagePins() {
     digitalWrite(Pins::SSR4_UNUSED, HIGH);
     pinMode(Pins::SSR4_UNUSED, OUTPUT);
 
-    // Силовые выходы актуатора остаются высокоомными.
+    // Выходы BTS7960 выводятся в GPIO, но EN принудительно выключен до допуска к движению.
     pinMode(Pins::ACTUATOR_RPWM, INPUT);
     pinMode(Pins::ACTUATOR_LPWM, INPUT);
     pinMode(Pins::ACTUATOR_ENABLE, INPUT);
+}
+
+// Совместимая инициализация LEDC для Arduino-ESP32 2.x и 3.x.
+bool beginBts7960Pwm() {
+    // EN удерживается LOW до завершения всей настройки PWM.
+    digitalWrite(Pins::ACTUATOR_ENABLE, LOW);
+    digitalWrite(Pins::ACTUATOR_RPWM, LOW);
+    digitalWrite(Pins::ACTUATOR_LPWM, LOW);
+
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+    const bool rpwmOk = ledcAttach(Pins::ACTUATOR_RPWM,
+                                   BTS7960_PWM_FREQUENCY_HZ,
+                                   BTS7960_PWM_RESOLUTION_BITS);
+    const bool lpwmOk = ledcAttach(Pins::ACTUATOR_LPWM,
+                                   BTS7960_PWM_FREQUENCY_HZ,
+                                   BTS7960_PWM_RESOLUTION_BITS);
+    btsPwmReady = rpwmOk && lpwmOk;
+    if (rpwmOk) ledcWrite(Pins::ACTUATOR_RPWM, 0);
+    if (lpwmOk) ledcWrite(Pins::ACTUATOR_LPWM, 0);
+#else
+    const bool rpwmOk = ledcSetup(BTS7960_RPWM_CHANNEL,
+                                  BTS7960_PWM_FREQUENCY_HZ,
+                                  BTS7960_PWM_RESOLUTION_BITS) > 0.0;
+    const bool lpwmOk = ledcSetup(BTS7960_LPWM_CHANNEL,
+                                  BTS7960_PWM_FREQUENCY_HZ,
+                                  BTS7960_PWM_RESOLUTION_BITS) > 0.0;
+    if (rpwmOk) ledcAttachPin(Pins::ACTUATOR_RPWM, BTS7960_RPWM_CHANNEL);
+    if (lpwmOk) ledcAttachPin(Pins::ACTUATOR_LPWM, BTS7960_LPWM_CHANNEL);
+    btsPwmReady = rpwmOk && lpwmOk;
+    if (btsPwmReady) {
+        ledcWrite(BTS7960_RPWM_CHANNEL, 0);
+        ledcWrite(BTS7960_LPWM_CHANNEL, 0);
+    }
+#endif
+
+    digitalWrite(Pins::ACTUATOR_ENABLE, LOW);
+    if (!btsPwmReady) {
+        digitalWrite(Pins::ACTUATOR_RPWM, LOW);
+        digitalWrite(Pins::ACTUATOR_LPWM, LOW);
+        Serial.println("ОШИБКА: не удалось настроить PWM RPWM/LPWM BTS7960.");
+        return false;
+    }
+
+    Serial.println("BTS7960 PWM GPIO25/26: 20 кГц, 8 бит; GPIO27 R_EN/L_EN удерживается LOW.");
+    return true;
+}
+
+void writeBts7960Pwm(uint8_t rpwm, uint8_t lpwm) {
+    if (!btsPwmReady) return;
+    // Защита от одновременного включения обоих направлений.
+    if (rpwm > 0 && lpwm > 0) {
+        rpwm = 0;
+        lpwm = 0;
+    }
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcWrite(Pins::ACTUATOR_RPWM, rpwm);
+    ledcWrite(Pins::ACTUATOR_LPWM, lpwm);
+#else
+    ledcWrite(BTS7960_RPWM_CHANNEL, rpwm);
+    ledcWrite(BTS7960_LPWM_CHANNEL, lpwm);
+#endif
+}
+
+void forceBts7960Safe() {
+    // Сначала усыпить драйвер, затем убрать PWM.
+    digitalWrite(Pins::ACTUATOR_ENABLE, LOW);
+    if (btsPwmReady) {
+        writeBts7960Pwm(0, 0);
+    } else {
+        digitalWrite(Pins::ACTUATOR_RPWM, LOW);
+        digitalWrite(Pins::ACTUATOR_LPWM, LOW);
+    }
+}
+
+void startBts7960IoTest() {
+    // Self-test проверяет только PWM-проводники. EN остаётся LOW,
+    // поэтому силовой мост BTS7960 не должен включаться.
+    if (!btsPwmReady) {
+        Serial.println("BTS IO TEST невозможен: PWM GPIO25/26 не инициализирован.");
+        return;
+    }
+    if (Config::ACTUATOR_OUTPUTS_ENABLED) {
+        Serial.println("BTS IO TEST запрещён, пока включено обычное управление актуатором.");
+        return;
+    }
+
+    btsIoTestActive = true;
+    btsIoTestStage = 0;
+    btsIoTestStageStartedMs = millis();
+    digitalWrite(Pins::ACTUATOR_ENABLE, LOW);
+    writeBts7960Pwm(BTS7960_IO_TEST_DUTY, 0);
+    Serial.println("BTS IO TEST: GPIO25=20kHz/25%, GPIO26=0%; GPIO27 EN=LOW. Затем будет проверен GPIO26.");
+    Serial.println("ВАЖНО: питание VS силовой части BTS7960 и мотор отключить; это тест логических сигналов.");
+}
+
+void stopBts7960IoTest() {
+    btsIoTestActive = false;
+    btsIoTestStage = 0;
+    forceBts7960Safe();
+    Serial.println("BTS IO TEST остановлен; GPIO25/26=0, GPIO27 EN=LOW.");
+}
+
+void serviceBts7960IoTest(uint32_t nowMs) {
+    if (!btsIoTestActive) return;
+
+    // На всём протяжении теста аппаратный enable удерживается выключенным.
+    digitalWrite(Pins::ACTUATOR_ENABLE, LOW);
+    if (nowMs - btsIoTestStageStartedMs < BTS7960_IO_TEST_STEP_MS) return;
+
+    btsIoTestStageStartedMs = nowMs;
+    if (btsIoTestStage == 0) {
+        writeBts7960Pwm(0, BTS7960_IO_TEST_DUTY);
+        btsIoTestStage = 1;
+        Serial.println("BTS IO TEST: GPIO25=0%, GPIO26=20kHz/25%; GPIO27 EN=LOW.");
+        return;
+    }
+
+    stopBts7960IoTest();
+    Serial.println("BTS IO TEST завершён. Проверены оба PWM-сигнала; силовой мост не разрешался.");
+}
+
+void updateBts7960Outputs(const ActuatorCommand& command,
+                          bool globalPermit,
+                          uint32_t nowMs) {
+    if (btsIoTestActive) {
+        serviceBts7960IoTest(nowMs);
+        return;
+    }
+
+    // Пока не подтверждены концевики и силовые параметры актуатора,
+    // штатный выход остаётся закрыт. Эти флаги не меняются в этом этапе.
+    if (!btsPwmReady || !Config::ACTUATOR_OUTPUTS_ENABLED ||
+        !Config::ACTUATOR_LIMITS_CONFIGURED || !globalPermit ||
+        !command.valid || !command.enable ||
+        (command.rpwm > 0 && command.lpwm > 0)) {
+        forceBts7960Safe();
+        return;
+    }
+
+    // PWM задаётся до разрешения драйвера. При остановке EN снимается первым.
+    writeBts7960Pwm(command.rpwm, command.lpwm);
+    digitalWrite(Pins::ACTUATOR_ENABLE, HIGH);
 }
 
 // Немедленно запрещаем выходы и сбрасываем программные контуры
@@ -460,6 +620,8 @@ void printHelp() {
     Serial.println("  dac brush <0-4095>           - задать тестовый код DAC щётки");
     Serial.println("  dac all <0-4095>             - задать одинаковый тестовый код всем DAC");
     Serial.println("  dac auto                     - вернуть автоматическое управление от CH1-CH3");
+    Serial.println("  bts io test                  - проверить PWM GPIO25/26 при GPIO27 EN=LOW");
+    Serial.println("  bts io stop                  - остановить тест BTS7960 и установить безопасные уровни");
     Serial.println("ТЕСТ DAC: моторные контроллеры и двигатели должны быть физически отключены.");
     Serial.println();
     Serial.println("Порядок: cal center -> cal range start -> пройти полный ход каждого органа");
@@ -490,6 +652,16 @@ void handleCommand(const char* rawCommand) {
         // и принудительно выключить доступные релейные выходы.
         disarmForCalibrationChange();
         scanI2cBuses();
+        return;
+    }
+
+    if (command == "bts io test") {
+        startBts7960IoTest();
+        return;
+    }
+
+    if (command == "bts io stop") {
+        stopBts7960IoTest();
         return;
     }
 
@@ -668,6 +840,7 @@ void pollSerialCommands() {
 
 void setup() {
     releasePowerStagePins();
+    beginBts7960Pwm();
 
     // Как можно раньше выставить безопасный неактивный уровень SSR.
     // При active-LOW он равен HIGH; сначала загружается уровень, затем OUTPUT.
@@ -702,7 +875,10 @@ void setup() {
     Serial.println("IMPORTANT: with MCP4725 VCC=5V, use bidirectional I2C level shifter: ESP32 side 3.3V.");
     Serial.println("Never connect 5V-pulled SDA/SCL directly to ESP32 GPIO.");
     Serial.println("Radio-to-DAC control: CH1/CH2 -> Tank Mixing -> LEFT/RIGHT DAC; CH3 -> BRUSH DAC.");
-    Serial.println("Actuator bridge PWM/ENABLE remains disabled; GPIO25/26/27 stay INPUT.");
+    Serial.println("BTS7960: RPWM=GPIO25, LPWM=GPIO26, R_EN+L_EN=GPIO27.");
+    Serial.println(Config::ACTUATOR_OUTPUTS_ENABLED && Config::ACTUATOR_LIMITS_CONFIGURED
+                       ? "BTS7960 normal actuator output gate is configured ON."
+                       : "BTS7960 motor drive remains inhibited; use 'bts io test' with BTS VS/motor supply disconnected.");
     Serial.println("Старт: ARM сразу после загрузки калибровки и появления валидных PWM CH1-CH4.");
     Serial.println("После потери сигнала/изменения калибровки повторный ARM только после нейтрали 250 мс.");
     Serial.println("SSR polarity: ACTIVE LOW (bench assumption); idle=HIGH, active=LOW.");
@@ -865,6 +1041,9 @@ void loop() {
         Config::ACTUATOR_LIMITS_CONFIGURED,
         false, false,
         globalPermit);
+
+    // Физические PWM/ENABLE для BTS7960; в текущем этапе штатное движение заблокировано.
+    updateBts7960Outputs(actuator, globalPermit, nowMs);
 
     // 5. Сформировать команды только для используемых реле SSR1–SSR3.
     // Радиоканал CH4 остаётся отдельным входом актуатора, но реле не включает.
