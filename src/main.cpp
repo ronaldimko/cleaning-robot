@@ -61,7 +61,6 @@ uint32_t lastRangeNoticeMs = 0;
 // 20 кГц укладываются в паспортную возможность BTS7960 (до 25 кГц).
 constexpr uint32_t BTS7960_PWM_FREQUENCY_HZ = 20000;
 constexpr uint8_t BTS7960_PWM_RESOLUTION_BITS = 8;
-constexpr uint8_t BTS7960_PWM_MAX_DUTY = 255;
 constexpr uint8_t BTS7960_RPWM_CHANNEL = 6;
 constexpr uint8_t BTS7960_LPWM_CHANNEL = 7;
 constexpr uint8_t BTS7960_IO_TEST_DUTY = 64; // 25%, только при EN=LOW.
@@ -80,10 +79,14 @@ void releasePowerStagePins() {
     digitalWrite(Pins::SSR4_UNUSED, HIGH);
     pinMode(Pins::SSR4_UNUSED, OUTPUT);
 
-    // Выходы BTS7960 выводятся в GPIO, но EN принудительно выключен до допуска к движению.
-    pinMode(Pins::ACTUATOR_RPWM, INPUT);
-    pinMode(Pins::ACTUATOR_LPWM, INPUT);
-    pinMode(Pins::ACTUATOR_ENABLE, INPUT);
+    // Сначала загрузить безопасный LOW, затем перевести GPIO в OUTPUT.
+    // Внешние pull-down на RPWM/LPWM/EN всё равно нужны на время reset/boot.
+    digitalWrite(Pins::ACTUATOR_ENABLE, LOW);
+    pinMode(Pins::ACTUATOR_ENABLE, OUTPUT);
+    digitalWrite(Pins::ACTUATOR_RPWM, LOW);
+    pinMode(Pins::ACTUATOR_RPWM, OUTPUT);
+    digitalWrite(Pins::ACTUATOR_LPWM, LOW);
+    pinMode(Pins::ACTUATOR_LPWM, OUTPUT);
 }
 
 // Совместимая инициализация LEDC для Arduino-ESP32 2.x и 3.x.
@@ -840,7 +843,6 @@ void pollSerialCommands() {
 
 void setup() {
     releasePowerStagePins();
-    beginBts7960Pwm();
 
     // Как можно раньше выставить безопасный неактивный уровень SSR.
     // При active-LOW он равен HIGH; сначала загружается уровень, затем OUTPUT.
@@ -848,6 +850,7 @@ void setup() {
 
     Serial.begin(Config::SERIAL_BAUD);
     delay(150);
+    beginBts7960Pwm();
     radioInput.begin();
 
     // При старте пытаемся инициализировать все три MCP4725 и записать
