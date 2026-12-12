@@ -74,6 +74,7 @@ uint32_t btsIoTestStageStartedMs = 0;
 // Сначала оператор отправляет команду, затем держит все каналы в нейтрали 250 мс.
 bool actuatorTestArmPending = false;
 bool actuatorTestArmed = false;
+uint32_t actuatorTestArmRequestedMs = 0;
 bool actuatorTestNeutralTimerActive = false;
 uint32_t actuatorTestNeutralSinceMs = 0;
 bool actuatorTestJogTimerActive = false;
@@ -235,6 +236,7 @@ void requestActuatorCommissioningArm() {
 
     actuatorTestArmed = false;
     actuatorTestArmPending = true;
+    actuatorTestArmRequestedMs = millis();
     actuatorTestNeutralTimerActive = false;
     actuatorTestJogTimerActive = false;
     actuatorController.reset();
@@ -262,9 +264,23 @@ void updateActuatorCommissioningArm(bool allInputsValid,
                                     uint32_t nowMs) {
     if (!actuatorTestArmPending) return;
 
+    if (!allInputsValid || !globalPermit) {
+        actuatorTestArmPending = false;
+        actuatorTestNeutralTimerActive = false;
+        Serial.println("ACTUATOR TEST ARM отменён: нет валидного радиосигнала/общего разрешения. Повторите команду после восстановления связи.");
+        return;
+    }
+
+    if (nowMs - actuatorTestArmRequestedMs >=
+        Config::ACTUATOR_COMMISSIONING_ARM_TIMEOUT_MS) {
+        actuatorTestArmPending = false;
+        actuatorTestNeutralTimerActive = false;
+        Serial.println("ACTUATOR TEST ARM истёк через 10 секунд. Для нового запроса отправьте actuator test arm.");
+        return;
+    }
+
     const float neutralLimit = Config::RADIO_ARM_NEUTRAL_THRESHOLD;
     const bool allNeutral =
-        allInputsValid && globalPermit &&
         fabsf(steering.value) <= neutralLimit &&
         fabsf(throttle.value) <= neutralLimit &&
         fabsf(brush.value) <= neutralLimit &&
