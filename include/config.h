@@ -62,5 +62,6 @@ constexpr bool ACTUATOR_OUTPUTS_ENABLED = false;
 constexpr bool ACTUATOR_COMMISSIONING_MODE = true;
 constexpr uint8_t ACTUATOR_COMMISSIONING_MAX_PWM = 64; // 25% от диапазона 8 бит.
 constexpr uint32_t ACTUATOR_COMMISSIONING_NEUTRAL_HOLD_MS = 250;
+constexpr uint32_t ACTUATOR_COMMISSIONING_ARM_TIMEOUT_MS = 10000;
 constexpr uint32_t ACTUATOR_COMMISSIONING_MAX_JOG_MS = 1200;
 }
