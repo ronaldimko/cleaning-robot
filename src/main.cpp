@@ -70,15 +70,6 @@ bool btsIoTestActive = false;
 uint8_t btsIoTestStage = 0;
 uint32_t btsIoTestStageStartedMs = 0;
 
-// Отдельное разрешение наладочного движения актуатора.
-// Сначала оператор отправляет команду, затем держит все каналы в нейтрали 250 мс.
-bool actuatorTestArmPending = false;
-bool actuatorTestArmed = false;
-uint32_t actuatorTestArmRequestedMs = 0;
-bool actuatorTestNeutralTimerActive = false;
-uint32_t actuatorTestNeutralSinceMs = 0;
-bool actuatorTestJogTimerActive = false;
-uint32_t actuatorTestJogSinceMs = 0;
 char commandBuffer[96];
 size_t commandLength = 0;
 
@@ -182,12 +173,6 @@ void startBts7960IoTest() {
         Serial.println("BTS IO TEST запрещён, пока включено обычное управление актуатором.");
         return;
     }
-
-    actuatorTestArmPending = false;
-    actuatorTestArmed = false;
-    actuatorTestNeutralTimerActive = false;
-    actuatorTestJogTimerActive = false;
-    actuatorController.reset();
 
     btsIoTestActive = true;
     btsIoTestStage = 0;
@@ -317,63 +302,23 @@ void updateBts7960Outputs(const ActuatorCommand& command,
         return;
     }
 
-    const bool commissioningPermit =
-        Config::ACTUATOR_COMMISSIONING_MODE && actuatorTestArmed;
-    const bool normalPermit =
-        Config::ACTUATOR_OUTPUTS_ENABLED && Config::ACTUATOR_LIMITS_CONFIGURED;
-
-    // Потеря любого PWM/общего ARM немедленно снимает наладочное разрешение.
-    if (commissioningPermit && (!globalPermit || !allInputsValid || !command.valid)) {
-        stopActuatorCommissioning();
-        return;
-    }
-
-    if (!btsPwmReady || (!normalPermit && !commissioningPermit) ||
-        !globalPermit || !allInputsValid || !command.valid ||
+    // CH4 задаёт PWM по всей шкале 0…255. При потере общего ARM
+    // или любого валидного канала силовой мост немедленно отключается.
+    if (!btsPwmReady || !Config::ACTUATOR_OUTPUTS_ENABLED ||
+        !Config::ACTUATOR_LIMITS_CONFIGURED || !globalPermit ||
+        !allInputsValid || !command.valid ||
         (command.rpwm > 0 && command.lpwm > 0)) {
         forceBts7960Safe();
         return;
     }
 
-    uint8_t rpwm = command.rpwm;
-    uint8_t lpwm = command.lpwm;
-
-    if (commissioningPermit) {
-        // Ограничение действует на реальные выходы, даже если расчётный PWM выше.
-        if (rpwm > Config::ACTUATOR_COMMISSIONING_MAX_PWM) {
-            rpwm = Config::ACTUATOR_COMMISSIONING_MAX_PWM;
-        }
-        if (lpwm > Config::ACTUATOR_COMMISSIONING_MAX_PWM) {
-            lpwm = Config::ACTUATOR_COMMISSIONING_MAX_PWM;
-        }
-
-        const bool motionRequested =
-            fabsf(command.requested) > Config::ACTUATOR_ACTIVATION_THRESHOLD;
-        if (motionRequested && !actuatorTestJogTimerActive) {
-            actuatorTestJogTimerActive = true;
-            actuatorTestJogSinceMs = nowMs;
-        }
-
-        if (actuatorTestJogTimerActive &&
-            nowMs - actuatorTestJogSinceMs >= Config::ACTUATOR_COMMISSIONING_MAX_JOG_MS) {
-            Serial.println("ACTUATOR TEST TIME LIMIT: jog остановлен через 1200 мс. Повторно отправьте actuator test arm после нейтрали.");
-            stopActuatorCommissioning();
-            return;
-        }
-
-        if (!motionRequested && !command.enable) {
-            actuatorTestJogTimerActive = false;
-        }
-    }
-
-    if (rpwm == 0 && lpwm == 0) {
+    if (command.rpwm == 0 && command.lpwm == 0) {
         digitalWrite(Pins::ACTUATOR_ENABLE, LOW);
         writeBts7960Pwm(0, 0);
         return;
     }
 
-    // PWM задаётся до разрешения драйвера; остановка снимает EN до PWM.
-    writeBts7960Pwm(rpwm, lpwm);
+    writeBts7960Pwm(command.rpwm, command.lpwm);
     digitalWrite(Pins::ACTUATOR_ENABLE, HIGH);
 }
 
@@ -381,10 +326,6 @@ void updateBts7960Outputs(const ActuatorCommand& command,
 // перед изменением калибровки. После этого требуется новая нейтральная
 // выдержка, прежде чем радиоуправление снова получит разрешение.
 void disarmForCalibrationChange() {
-    actuatorTestArmPending = false;
-    actuatorTestArmed = false;
-    actuatorTestNeutralTimerActive = false;
-    actuatorTestJogTimerActive = false;
     forceBts7960Safe();
     relayController.forceInactive();
     driveController.reset();
@@ -776,8 +717,6 @@ void printHelp() {
     Serial.println("  dac auto                     - вернуть автоматическое управление от CH1-CH3");
     Serial.println("  bts io test                  - проверить PWM GPIO25/26 при GPIO27 EN=LOW");
     Serial.println("  bts io stop                  - остановить тест BTS7960 и установить безопасные уровни");
-    Serial.println("  actuator test arm            - разрешить короткий тест CH4 после нейтрали всех каналов");
-    Serial.println("  actuator test stop           - немедленно остановить и снять разрешение актуатора");
     Serial.println("ТЕСТ DAC: моторные контроллеры и двигатели должны быть физически отключены.");
     Serial.println();
     Serial.println("Порядок: cal center -> cal range start -> пройти полный ход каждого органа");
@@ -818,16 +757,6 @@ void handleCommand(const char* rawCommand) {
 
     if (command == "bts io stop") {
         stopBts7960IoTest();
-        return;
-    }
-
-    if (command == "actuator test arm") {
-        requestActuatorCommissioningArm();
-        return;
-    }
-
-    if (command == "actuator test stop") {
-        stopActuatorCommissioning();
         return;
     }
 
@@ -1043,9 +972,8 @@ void setup() {
     Serial.println("Radio-to-DAC control: CH1/CH2 -> Tank Mixing -> LEFT/RIGHT DAC; CH3 -> BRUSH DAC.");
     Serial.println("BTS7960: RPWM=GPIO25, LPWM=GPIO26, R_EN+L_EN=GPIO27.");
     Serial.println(Config::ACTUATOR_OUTPUTS_ENABLED && Config::ACTUATOR_LIMITS_CONFIGURED
-                       ? "BTS7960 normal actuator output gate is configured ON."
-                       : "Normal actuator output remains OFF; limited commissioning jog available by explicit Serial command.");
-    Serial.println("ACTUATOR COMMISSIONING: max PWM=25%, max continuous jog=1200 ms; all four channels must be neutral 250 ms before ARM.");
+                       ? "BTS7960 CH4 radio control ENABLED: full proportional PWM range."
+                       : "BTS7960 actuator output DISABLED by configuration.");
     Serial.println("Старт: ARM сразу после загрузки калибровки и появления валидных PWM CH1-CH4.");
     Serial.println("После потери сигнала/изменения калибровки повторный ARM только после нейтрали 250 мс.");
     Serial.println("SSR polarity: ACTIVE LOW (bench assumption); idle=HIGH, active=LOW.");
@@ -1201,24 +1129,15 @@ void loop() {
         brushInput.value, nowMs,
         allCalibratedInputsValid && globalPermit);
 
-    // Наладочный ARM отдельно требует нейтрали всех четырёх органов управления.
-    updateActuatorCommissioningArm(allCalibratedInputsValid, globalPermit,
-                                   steering, throttle, brushInput, actuatorInput,
-                                   nowMs);
-
-    // Для ограниченного наладочного jog разрешаем расчёт только после явного Serial ARM.
-    // Физические концевики не подключены к ESP32; предполагаются встроенные концевики актуатора.
-    const bool actuatorLimitsValidForTest =
-        Config::ACTUATOR_LIMITS_CONFIGURED ||
-        (Config::ACTUATOR_COMMISSIONING_MODE && actuatorTestArmed);
+    // CH4 напрямую задаёт направление и относительную скорость актуатора.
+    // Крайние положения должны аппаратно ограничиваться встроенными концевиками актуатора.
     const ActuatorCommand actuator = actuatorController.update(
         actuatorInput.value, nowMs,
         allCalibratedInputsValid,
-        actuatorLimitsValidForTest,
+        Config::ACTUATOR_LIMITS_CONFIGURED,
         false, false,
         globalPermit);
 
-    // Штатный выход по-прежнему закрыт; отдельный jog ограничен duty и временем.
     updateBts7960Outputs(actuator, globalPermit, allCalibratedInputsValid, nowMs);
 
     // 5. Сформировать команды только для используемых реле SSR1–SSR3.
