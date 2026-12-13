@@ -873,7 +873,8 @@ void setup() {
 
     Serial.println();
     Serial.println("Гусеничная платформа: калибровка радиоуправления MC8RE-V2");
-    Serial.println("CH1 GPIO34 | CH2 GPIO35 | CH3 GPIO32 | CH4 GPIO33");
+    Serial.println("Входы: CH1 GPIO34 | CH2 GPIO35 | CH3 GPIO32 | CH4 GPIO33");
+    Serial.println("Назначение: CH1 -> THROTTLE | CH2 -> STEERING | CH3 -> BRUSH | CH4 -> ACTUATOR.");
     Serial.println("Нормализованные значения доступны только после успешной калибровки.");
     Serial.println("SSR1->LEFT_TRACK GPIO16 | SSR2->RIGHT_TRACK GPIO17 | SSR3->BRUSH GPIO13 | SSR4 DISABLED (GPIO23 fixed HIGH).");
     Serial.println(Config::RELAY_GPIO_OUTPUTS_ENABLED
@@ -1018,9 +1019,12 @@ void loop() {
     const RadioSnapshot snapshot = radioInput.read();
     radioCalibration.updateRangeCapture(snapshot);
 
-    // 2. Перевести микросекунды PWM в нормализованные команды [-1; +1].
-    const CalibratedChannel steering = radioCalibration.normalize(0, snapshot.ch1);
-    const CalibratedChannel throttle = radioCalibration.normalize(1, snapshot.ch2);
+    // 2. Перевести PWM в команды [-1; +1].
+    // CH1 физически подключён к GPIO34 и теперь управляет движением (throttle).
+    // CH2 физически подключён к GPIO35 и теперь управляет поворотом (steering).
+    // Индексы калибровки оставлены привязанными к физическим входам.
+    const CalibratedChannel steering = radioCalibration.normalize(1, snapshot.ch2);
+    const CalibratedChannel throttle = radioCalibration.normalize(0, snapshot.ch1);
     const CalibratedChannel brushInput = radioCalibration.normalize(2, snapshot.ch3);
     const CalibratedChannel actuatorInput = radioCalibration.normalize(3, snapshot.ch4);
 
