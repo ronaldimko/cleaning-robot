@@ -5,7 +5,8 @@
 #include "config.h"
 
 namespace {
-constexpr uint8_t CALIBRATION_VERSION = 1;
+// Версия 2: логические CH1/CH2 привязаны к GPIO наоборот; требуется повторная калибровка.
+constexpr uint8_t CALIBRATION_VERSION = 2;
 constexpr uint16_t MIN_SIDE_SPAN_US = 100;
 constexpr float MIN_DEADBAND = 0.0f;
 constexpr float MAX_DEADBAND = 0.20f;
