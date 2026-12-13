@@ -15,6 +15,9 @@ constexpr uint32_t RADIO_SIGNAL_TIMEOUT_MS = 100; // Approximately 7 receiver fr
 constexpr uint32_t RADIO_CENTER_CAPTURE_MS = 2000;
 constexpr uint16_t RADIO_CENTER_MAX_JITTER_US = 80;
 constexpr float RADIO_DEFAULT_DEADBAND = 0.04f;
+// Расширенная нейтраль CH3 (щётка): сигналы в пределах ±12% от центра
+// откалиброванного хода считаются нулём в положительную и отрицательную сторону.
+constexpr float RADIO_CH3_ZERO_DEADBAND = 0.12f;
 
 // Общая программная блокировка всех команд до устойчивой нейтрали CH1-CH4.
 // Не заменяет аппаратный аварийный останов и RF FailSafe по SBUS.
