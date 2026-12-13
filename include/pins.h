@@ -3,8 +3,11 @@
 
 // Распиновка по ТЗ, редакция 1.1. Сверить с конкретной платой.
 namespace Pins {
-constexpr uint8_t RADIO_CH1_STEERING = 34;
-constexpr uint8_t RADIO_CH2_THROTTLE = 35;
+// Программная перестановка радиоканалов:
+ // логический CH1 теперь считывается с GPIO35 (куда подключён физический CH2),
+ // логический CH2 — с GPIO34 (куда подключён физический CH1).
+ constexpr uint8_t RADIO_CH1_STEERING = 35;
+ constexpr uint8_t RADIO_CH2_THROTTLE = 34;
 constexpr uint8_t RADIO_CH3_BRUSH = 32;
 constexpr uint8_t RADIO_CH4_ACTUATOR = 33;
 constexpr uint8_t I2C0_SDA = 21;
