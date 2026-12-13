@@ -16,6 +16,10 @@ const char* centerKeys[4] = {"c1ctr", "c2ctr", "c3ctr", "c4ctr"};
 const char* maxKeys[4] = {"c1max", "c2max", "c3max", "c4max"};
 const char* deadbandKeys[4] = {"c1db", "c2db", "c3db", "c4db"};
 const char* invertKeys[4] = {"c1inv", "c2inv", "c3inv", "c4inv"};
+
+float minimumDeadband(uint8_t channelIndex) {
+    return channelIndex == 2 ? Config::RADIO_CH3_ZERO_DEADBAND : MIN_DEADBAND;
+}
 }
 
 bool RadioCalibration::validateAxis(const AxisCalibration& axis) const {
@@ -58,8 +62,16 @@ bool RadioCalibration::load() {
         loaded[i].minUs = preferences.getUShort(minKeys[i], 0);
         loaded[i].centerUs = preferences.getUShort(centerKeys[i], 0);
         loaded[i].maxUs = preferences.getUShort(maxKeys[i], 0);
-        loaded[i].deadband = preferences.getFloat(deadbandKeys[i], 0.04f);
+        loaded[i].deadband = preferences.getFloat(
+            deadbandKeys[i], i == 2 ? Config::RADIO_CH3_ZERO_DEADBAND
+                                    : Config::RADIO_DEFAULT_DEADBAND);
         loaded[i].inverted = preferences.getBool(invertKeys[i], false);
+
+        // Старые значения из NVS не должны сужать новую нейтральную зону CH3.
+        if (i == 2 && isfinite(loaded[i].deadband) &&
+            loaded[i].deadband < minimumDeadband(i)) {
+            loaded[i].deadband = minimumDeadband(i);
+        }
 
         if (!validateAxis(loaded[i])) {
             valid = false;
@@ -137,6 +149,7 @@ bool RadioCalibration::reset() {
         capturedMin_[i] = 0;
         capturedMax_[i] = 0;
     }
+    axes_[2].deadband = Config::RADIO_CH3_ZERO_DEADBAND;
 
     rangeCapturing_ = false;
     ready_ = false;
@@ -154,6 +167,11 @@ bool RadioCalibration::setCenters(const uint16_t centers[4]) {
 
     for (uint8_t i = 0; i < CHANNEL_COUNT; ++i) {
         axes_[i].centerUs = centers[i];
+    }
+    // Даже после повторного измерения центра CH3 сохраняет расширенную нейтраль.
+    if (!isfinite(axes_[2].deadband) ||
+        axes_[2].deadband < Config::RADIO_CH3_ZERO_DEADBAND) {
+        axes_[2].deadband = Config::RADIO_CH3_ZERO_DEADBAND;
     }
 
     ready_ = false;
@@ -223,7 +241,9 @@ bool RadioCalibration::finishRangeCapture() {
 
 bool RadioCalibration::setDeadband(uint8_t channelIndex, float deadband) {
     if (channelIndex >= CHANNEL_COUNT ||
-        !isfinite(deadband) || deadband < MIN_DEADBAND || deadband > MAX_DEADBAND) {
+        !isfinite(deadband) ||
+        deadband < minimumDeadband(channelIndex) ||
+        deadband > MAX_DEADBAND) {
         return false;
     }
 
