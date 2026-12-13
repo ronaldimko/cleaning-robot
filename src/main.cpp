@@ -619,7 +619,7 @@ void printHelp() {
     Serial.println("  cal center                   - измерить нейтраль всех CH1-CH4 (2 секунды)");
     Serial.println("  cal range start              - начать запись минимумов и максимумов");
     Serial.println("  cal range stop               - завершить проверку диапазонов");
-    Serial.println("  cal deadband <1-4> <0.00-0.40> - задать мёртвую зону (для CH3 минимум 0.25)");
+    Serial.println("  cal deadband <1-4> <значение> - CH3: 0.25–0.40; остальные каналы: 0.00–0.20");
     Serial.println("  cal invert <1-4> <on|off>    - инвертировать направление канала");
     Serial.println("  cal save                     - сохранить калибровку в NVS");
     Serial.println("  cal reset                    - удалить сохранённую калибровку");
@@ -797,7 +797,7 @@ void handleCommand(const char* rawCommand) {
             } else {
                 Serial.println(channelNumber == 3
                     ? "Ошибка: для CH3 мёртвая зона должна быть 0.25–0.40."
-                    : "Ошибка: мёртвая зона должна быть в диапазоне 0.00–0.40.");
+                    : "Ошибка: для CH1/CH2/CH4 мёртвая зона должна быть 0.00–0.20.");
             }
         }
         return;
