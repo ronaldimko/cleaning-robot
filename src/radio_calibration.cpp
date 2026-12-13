@@ -9,7 +9,8 @@ namespace {
 constexpr uint8_t CALIBRATION_VERSION = 2;
 constexpr uint16_t MIN_SIDE_SPAN_US = 100;
 constexpr float MIN_DEADBAND = 0.0f;
-constexpr float MAX_DEADBAND = 0.40f;
+constexpr float MAX_STANDARD_DEADBAND = 0.20f;
+constexpr float MAX_CH3_DEADBAND = 0.40f;
 
 const char* minKeys[4] = {"c1min", "c2min", "c3min", "c4min"};
 const char* centerKeys[4] = {"c1ctr", "c2ctr", "c3ctr", "c4ctr"};
@@ -20,9 +21,14 @@ const char* invertKeys[4] = {"c1inv", "c2inv", "c3inv", "c4inv"};
 float minimumDeadband(uint8_t channelIndex) {
     return channelIndex == 2 ? Config::RADIO_CH3_ZERO_DEADBAND : MIN_DEADBAND;
 }
+
+float maximumDeadband(uint8_t channelIndex) {
+    return channelIndex == 2 ? MAX_CH3_DEADBAND : MAX_STANDARD_DEADBAND;
+}
 }
 
-bool RadioCalibration::validateAxis(const AxisCalibration& axis) const {
+bool RadioCalibration::validateAxis(const AxisCalibration& axis,
+                                    uint8_t channelIndex) const {
     if (axis.minUs < Config::RADIO_MIN_VALID_PULSE_US ||
         axis.maxUs > Config::RADIO_MAX_VALID_PULSE_US) {
         return false;
@@ -33,7 +39,8 @@ bool RadioCalibration::validateAxis(const AxisCalibration& axis) const {
         return false;
     }
 
-    return axis.deadband >= MIN_DEADBAND && axis.deadband <= MAX_DEADBAND;
+    return axis.deadband >= minimumDeadband(channelIndex) &&
+           axis.deadband <= maximumDeadband(channelIndex);
 }
 
 bool RadioCalibration::load() {
@@ -73,7 +80,7 @@ bool RadioCalibration::load() {
             loaded[i].deadband = minimumDeadband(i);
         }
 
-        if (!validateAxis(loaded[i])) {
+        if (!validateAxis(loaded[i], i)) {
             valid = false;
         }
     }
@@ -101,7 +108,7 @@ bool RadioCalibration::save() {
     }
 
     for (uint8_t i = 0; i < CHANNEL_COUNT; ++i) {
-        if (!validateAxis(axes_[i])) {
+        if (!validateAxis(axes_[i], i)) {
             return false;
         }
     }
@@ -225,7 +232,7 @@ bool RadioCalibration::finishRangeCapture() {
         candidate[i].maxUs = capturedMax_[i];
 
         if (capturedMin_[i] == UINT16_MAX || capturedMax_[i] == 0 ||
-            !validateAxis(candidate[i])) {
+            !validateAxis(candidate[i], i)) {
             ready_ = false;
             return false;
         }
@@ -243,13 +250,13 @@ bool RadioCalibration::setDeadband(uint8_t channelIndex, float deadband) {
     if (channelIndex >= CHANNEL_COUNT ||
         !isfinite(deadband) ||
         deadband < minimumDeadband(channelIndex) ||
-        deadband > MAX_DEADBAND) {
+        deadband > maximumDeadband(channelIndex)) {
         return false;
     }
 
     const float previousDeadband = axes_[channelIndex].deadband;
     axes_[channelIndex].deadband = deadband;
-    if (ready_ && !validateAxis(axes_[channelIndex])) {
+    if (ready_ && !validateAxis(axes_[channelIndex], channelIndex)) {
         // Не оставлять объект с изменённым, но недействительным параметром.
         axes_[channelIndex].deadband = previousDeadband;
         return false;
@@ -290,7 +297,7 @@ CalibratedChannel RadioCalibration::normalize(
     }
 
     const AxisCalibration& axis = axes_[channelIndex];
-    if (!validateAxis(axis)) {
+    if (!validateAxis(axis, channelIndex)) {
         return result;
     }
 
