@@ -46,5 +46,5 @@ private:
     bool ready_ = false;
     bool centersSet_ = false;
 
-    bool validateAxis(const AxisCalibration& axis) const;
+    bool validateAxis(const AxisCalibration& axis, uint8_t channelIndex) const;
 };
