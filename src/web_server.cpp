@@ -845,7 +845,7 @@ esp_err_t calibrationStateHandler(httpd_req_t* request) {
     const int written = snprintf(
         json, sizeof(json),
         "{\"ok\":true,\"available\":%s,\"calibration_ready\":%s,"
-        "\"centers_set\":%s,\"range_capturing\":%s,\"busy\":%s,"
+        "\"centers_set\":%s,\"range_capturing\":%s,\"pending_save\":%s,\"busy\":%s,"
         "\"last_success\":%s,\"request_id\":%lu,\"message\":\"%s\","
         "\"axes\":["
         "{\"id\":1,\"min_us\":%u,\"center_us\":%u,\"max_us\":%u,\"deadband\":%.3f,\"inverted\":%s},"
