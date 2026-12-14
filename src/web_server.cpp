@@ -470,8 +470,13 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
     if (confirmReset && !window.confirm("Удалить сохранённую калибровку? Для работы потребуется выполнить её заново.")) return;
     try {
       const response = await fetch(path, { method: "POST", cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok || !data.ok) throw new Error(data.error || ("HTTP " + response.status));
+      const raw = await response.text();
+      let data = {};
+      try { data = raw ? JSON.parse(raw) : {}; }
+      catch (_) { data = { error: raw }; }
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || raw || ("HTTP " + response.status));
+      }
       el("calOperationMessage").className = "cal-message";
       el("calOperationMessage").textContent = "Команда принята. Запрос №" + data.request_id;
       await refreshCalibrationState();
@@ -526,11 +531,11 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
           ? "MIN " + axis.min_us + " · CENTER " + axis.center_us + " · MAX " + axis.max_us
           : (data.centers_set ? "Центр " + axis.center_us + " мкс · крайние ещё не измерены"
                               : "Диапазон не измерен");
-        if (document.activeElement !== el("db" + id)) {
+        if (el("db" + id).dataset.initialized !== "1") {
           el("db" + id).value = axis.deadband.toFixed(2);
-        }
-        if (document.activeElement !== el("inv" + id)) {
           el("inv" + id).checked = axis.inverted;
+          el("db" + id).dataset.initialized = "1";
+          el("inv" + id).dataset.initialized = "1";
         }
       });
 
