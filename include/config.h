@@ -2,6 +2,13 @@
 #include <Arduino.h>
 
 namespace Config {
+// Параметры локальной сервисной Wi-Fi-точки доступа.
+constexpr char WEB_AP_SSID[] = "Crawler-Setup";
+constexpr uint8_t WEB_AP_CHANNEL = 6;
+constexpr uint8_t WEB_AP_MAX_CLIENTS = 2;
+constexpr uint16_t WEB_HTTP_PORT = 80;
+constexpr char WEB_UI_VERSION[] = "1.0.0";
+
 constexpr uint32_t SERIAL_BAUD = 115200;
 // Частота вывода диагностической телеметрии в Serial Monitor: 1 раз в секунду.
 constexpr uint32_t SERIAL_TELEMETRY_INTERVAL_MS = 1000;
