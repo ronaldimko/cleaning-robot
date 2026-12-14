@@ -843,6 +843,10 @@ void handleCommand(const char* rawCommand) {
     }
 
     if (command == "cal range start") {
+        if (!radioCalibration.hasCenters()) {
+            Serial.println("Сначала выполните успешную команду cal center.");
+            return;
+        }
         if (!disarmForCalibrationChange()) {
             Serial.println("Сбор диапазонов запрещён: DAC не подтвердили ноль.");
             return;
@@ -861,6 +865,10 @@ void handleCommand(const char* rawCommand) {
     }
 
     if (command == "cal range stop") {
+        if (!radioCalibration.isCapturingRange()) {
+            Serial.println("Сбор диапазонов не запущен. Выполните cal range start.");
+            return;
+        }
         if (!disarmForCalibrationChange()) {
             Serial.println("Проверка диапазона остановлена: DAC не подтвердили ноль; калибровка заблокирована.");
             return;
@@ -878,6 +886,10 @@ void handleCommand(const char* rawCommand) {
     }
 
     if (command == "cal save") {
+        if (!radioCalibration.isReady()) {
+            Serial.println("Сохранение невозможно: сначала завершите cal center и cal range.");
+            return;
+        }
         // Запись NVS может временно задержать цикл: сохраняем только после
         // снятия ARM и принудительного отключения доступных релейных выходов.
         if (!disarmForCalibrationChange()) {
@@ -915,6 +927,18 @@ void handleCommand(const char* rawCommand) {
         if (channelNumber < 1 || channelNumber > 4) {
             Serial.println("Номер канала должен быть от 1 до 4.");
         } else {
+            const float minAllowed = channelNumber == 3 ? 0.25f : 0.0f;
+            const float maxAllowed = channelNumber == 3 ? 0.40f : 0.20f;
+            if (!radioCalibration.isReady()) {
+                Serial.println("Сначала выполните полную калибровку каналов.");
+                return;
+            }
+            if (!isfinite(deadband) || deadband < minAllowed || deadband > maxAllowed) {
+                Serial.println(channelNumber == 3
+                    ? "Ошибка: для CH3 мёртвая зона должна быть 0.25–0.40."
+                    : "Ошибка: для CH1/CH2/CH4 мёртвая зона должна быть 0.00–0.20.");
+                return;
+            }
             // Сначала снять разрешение и подтвердить нулевые значения DAC.
             if (!disarmForCalibrationChange()) {
                 Serial.println("Изменение отменено: DAC не подтвердили ноль.");
@@ -943,6 +967,10 @@ void handleCommand(const char* rawCommand) {
             String state(invertText);
             if (state == "on" || state == "1" ||
                 state == "off" || state == "0") {
+                if (!radioCalibration.isReady()) {
+                    Serial.println("Сначала выполните полную калибровку каналов.");
+                    return;
+                }
                 if (!disarmForCalibrationChange()) {
                     Serial.println("Изменение отменено: DAC не подтвердили ноль.");
                     return;
@@ -1185,6 +1213,10 @@ void processWebCalibrationCommands() {
             break;
 
         case WebCalibrationCommandType::RANGE_START:
+            if (!radioCalibration.hasCenters()) {
+                message = "Сначала измерьте центр всех четырёх каналов.";
+                break;
+            }
             if (!disarmForCalibrationChange()) {
                 message = "Ошибка: DAC не подтвердили ноль. Проверка и управление заблокированы.";
                 break;
@@ -1203,6 +1235,10 @@ void processWebCalibrationCommands() {
             break;
 
         case WebCalibrationCommandType::RANGE_STOP:
+            if (!radioCalibration.isCapturingRange()) {
+                message = "Сбор диапазонов не запущен. Сначала нажмите «Начать сбор диапазонов».";
+                break;
+            }
             if (!disarmForCalibrationChange()) {
                 message = "Ошибка: DAC не подтвердили ноль. Диапазоны не приняты.";
                 break;
