@@ -57,6 +57,7 @@ uint16_t lastRightDacCode = 0;
 uint16_t lastBrushDacCode = 0;
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
+uint32_t lastWebTelemetryMs = 0;
 
 // BTS7960: RPWM/LPWM на GPIO25/26, объединённые R_EN/L_EN на GPIO27.
 // 20 кГц укладываются в паспортную возможность BTS7960 (до 25 кГц).
@@ -1044,6 +1045,37 @@ void loop() {
         allCalibratedInputsValid, radioCalibration.isReady(), nowMs);
 
     const bool globalPermit = safetyStatus.armed;
+
+    // Публикуем только диагностический снимок для веб-панели 20 раз в секунду.
+    // HTTP-задача читает копию снимка и не обращается к объектам управления.
+    if (nowMs - lastWebTelemetryMs >= 50U) {
+        lastWebTelemetryMs = nowMs;
+
+        const RadioChannelReading* rawChannels[4] = {
+            &snapshot.ch1, &snapshot.ch2, &snapshot.ch3, &snapshot.ch4
+        };
+        const CalibratedChannel calibratedChannels[4] = {
+            steering, throttle, brushInput, actuatorInput
+        };
+
+        WebTelemetrySnapshot webSnapshot{};
+        webSnapshot.updatedAtMs = nowMs;
+        webSnapshot.calibrationReady = radioCalibration.isReady();
+        webSnapshot.allChannelsValid = snapshot.allChannelsValid;
+        webSnapshot.armed = globalPermit;
+
+        for (uint8_t i = 0; i < 4; ++i) {
+            webSnapshot.channels[i].pulseUs = rawChannels[i]->pulseUs;
+            webSnapshot.channels[i].ageMs = rawChannels[i]->ageMs;
+            webSnapshot.channels[i].signalValid = rawChannels[i]->valid;
+            webSnapshot.channels[i].calibratedValid = calibratedChannels[i].valid;
+            webSnapshot.channels[i].normalizedValue = calibratedChannels[i].valid
+                ? calibratedChannels[i].value : 0.0f;
+        }
+
+        webServerUpdateTelemetry(webSnapshot);
+    }
+
     // 4. Рассчитать команды гусениц, щётки и актуатора. Физические DAC
     // управляются от радио только при валидных входах и разрешении безопасности.
     const DriveCommand drive = driveController.update(
