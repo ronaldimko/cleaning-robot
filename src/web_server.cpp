@@ -515,9 +515,10 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
 
       data.axes.forEach((axis) => {
         const id = axis.id;
-        el("axis" + id + "range").textContent = data.centers_set
+        el("axis" + id + "range").textContent = data.calibration_ready
           ? "MIN " + axis.min_us + " · CENTER " + axis.center_us + " · MAX " + axis.max_us
-          : "Диапазон не измерен";
+          : (data.centers_set ? "Центр " + axis.center_us + " мкс · крайние ещё не измерены"
+                              : "Диапазон не измерен");
         if (document.activeElement !== el("db" + id)) {
           el("db" + id).value = axis.deadband.toFixed(2);
         }
@@ -737,7 +738,7 @@ bool parseChannel(httpd_req_t* request, uint8_t& channel) {
     if (!queryValue(request, "channel", value, sizeof(value))) return false;
     char* end = nullptr;
     const long parsed = strtol(value, &end, 10);
-    if (end == value || *end != '\\0' || parsed < 1 || parsed > 4) return false;
+    if (end == value || *end != '\0' || parsed < 1 || parsed > 4) return false;
     channel = static_cast<uint8_t>(parsed);
     return true;
 }
@@ -793,7 +794,7 @@ esp_err_t setAxisCommandHandler(httpd_req_t* request) {
 
     char* end = nullptr;
     command.deadband = strtof(deadbandText, &end);
-    if (end == deadbandText || *end != '\\0' || !isfinite(command.deadband)) {
+    if (end == deadbandText || *end != '\0' || !isfinite(command.deadband)) {
         return sendHttpError(request, "400 Bad Request", "Некорректное значение Deadband.");
     }
     if (strcmp(invertedText, "0") == 0) {
@@ -815,7 +816,6 @@ esp_err_t setAxisCommandHandler(httpd_req_t* request) {
 
 esp_err_t calibrationStateHandler(httpd_req_t* request) {
     WebTelemetrySnapshot snapshot{};
-    WebCalibrationCommand unused{};
     bool available = false;
     bool busy = false;
     bool success = false;

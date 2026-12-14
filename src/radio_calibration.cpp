@@ -296,10 +296,6 @@ void RadioCalibration::invalidate() {
     }
 }
 
-bool RadioCalibration::isCapturingRange() const {
-    return rangeCapturing_;
-}
-
 const AxisCalibration& RadioCalibration::getAxis(uint8_t channelIndex) const {
     static const AxisCalibration invalidAxis{};
     return channelIndex < CHANNEL_COUNT ? axes_[channelIndex] : invalidAxis;
