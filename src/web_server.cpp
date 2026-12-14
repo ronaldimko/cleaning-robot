@@ -1,0 +1,344 @@
+#include "web_server.h"
+
+#include <Arduino.h>
+#include <WiFi.h>
+#include <esp_http_server.h>
+#include <esp_system.h>
+#include <esp_err.h>
+
+#include "config.h"
+
+namespace {
+
+httpd_handle_t httpServer = nullptr;
+char accessPassword[24] = {0};
+
+static const char INDEX_HTML[] PROGMEM = R"HTML(
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Гусеничная платформа — сервис</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1220;
+      --panel: #151f30;
+      --panel2: #1b2940;
+      --text: #eef4ff;
+      --muted: #9aabc2;
+      --line: #2d3b52;
+      --accent: #63a6ff;
+      --ok: #34d399;
+      --bad: #fb7185;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px 16px 40px;
+      background: radial-gradient(ellipse at top, #182943 0, var(--bg) 58%);
+      color: var(--text);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main { width: min(760px, 100%); margin: 0 auto; }
+    header { margin: 8px 0 22px; }
+    .eyebrow {
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 7px 0 5px; font-size: clamp(25px, 6vw, 34px); line-height: 1.15; }
+    .subtitle { color: var(--muted); margin: 0; }
+    .card {
+      background: linear-gradient(145deg, var(--panel), #111b2a);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 19px;
+      margin: 13px 0;
+      box-shadow: 0 12px 30px rgba(0,0,0,.18);
+    }
+    .card h2 { margin: 0 0 15px; font-size: 17px; }
+    .statusline { display: flex; align-items: center; gap: 10px; }
+    .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--muted); box-shadow: 0 0 0 5px rgba(154,171,194,.10);
+      flex: 0 0 auto;
+    }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 0 5px rgba(52,211,153,.12); }
+    .dot.bad { background: var(--bad); box-shadow: 0 0 0 5px rgba(251,113,133,.12); }
+    .status-title { font-weight: 700; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+    .metric { background: var(--panel2); border: 1px solid var(--line); border-radius: 13px; padding: 13px; min-width: 0; }
+    .metric-label { color: var(--muted); font-size: 12px; }
+    .metric-value { margin-top: 4px; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+    .notice {
+      border-left: 3px solid var(--accent);
+      background: rgba(99,166,255,.08);
+      border-radius: 8px;
+      padding: 12px 14px;
+      color: #d8e7ff;
+      font-size: 14px;
+    }
+    footer { color: var(--muted); font-size: 12px; text-align: center; padding: 14px 8px; }
+    @media (max-width: 420px) {
+      body { padding: 17px 12px 30px; }
+      .card { padding: 15px; }
+      .grid { gap: 8px; }
+      .metric { padding: 11px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Сервисная панель ESP32</div>
+    <h1>Гусеничная платформа</h1>
+    <p class="subtitle">Локальная настройка и диагностика</p>
+  </header>
+
+  <section class="card">
+    <div class="statusline">
+      <span class="dot" id="statusDot"></span>
+      <div>
+        <div class="status-title" id="connectionState">Проверка связи…</div>
+        <div class="muted" id="connectionHint">Получаем ответ от контроллера</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Подключение</h2>
+    <div class="grid">
+      <div class="metric">
+        <div class="metric-label">Wi-Fi сеть</div>
+        <div class="metric-value" id="ssid">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Адрес панели</div>
+        <div class="metric-value" id="ip">—</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Контроллер ESP32</h2>
+    <div class="grid">
+      <div class="metric">
+        <div class="metric-label">Время работы</div>
+        <div class="metric-value" id="uptime">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Подключено устройств</div>
+        <div class="metric-value" id="clients">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Свободная память</div>
+        <div class="metric-value" id="heap">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Версия интерфейса</div>
+        <div class="metric-value" id="version">—</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Текущий этап</h2>
+    <div class="notice">
+      Веб-соединение работает в режиме просмотра. Управление приводами и изменение калибровки через браузер пока не активированы.
+      Радиоуправление платформой остаётся основным способом управления.
+    </div>
+  </section>
+
+  <footer>Гусеничная платформа · локальный режим · интернет не требуется</footer>
+</main>
+
+<script>
+  const el = (id) => document.getElementById(id);
+
+  function formatUptime(ms) {
+    const total = Math.floor(ms / 1000);
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+    return (days ? days + " д " : "") +
+      String(hours).padStart(2, "0") + ":" +
+      String(minutes).padStart(2, "0") + ":" +
+      String(seconds).padStart(2, "0");
+  }
+
+  async function refreshStatus() {
+    try {
+      const response = await fetch("/api/status", { cache: "no-store" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const data = await response.json();
+      if (!data.ok) throw new Error("Контроллер вернул ошибку");
+
+      el("statusDot").className = "dot ok";
+      el("connectionState").textContent = "Связь с ESP32 установлена";
+      el("connectionHint").textContent = "Данные обновляются автоматически";
+      el("ssid").textContent = data.ssid;
+      el("ip").textContent = data.ip;
+      el("uptime").textContent = formatUptime(data.uptime_ms);
+      el("clients").textContent = String(data.clients);
+      el("heap").textContent = Math.round(data.free_heap / 1024) + " КБ";
+      el("version").textContent = data.web_version;
+    } catch (error) {
+      el("statusDot").className = "dot bad";
+      el("connectionState").textContent = "Нет связи с контроллером";
+      el("connectionHint").textContent = "Проверьте Wi-Fi и обновите страницу";
+    }
+  }
+
+  refreshStatus();
+  setInterval(refreshStatus, 2000);
+</script>
+</body>
+</html>
+)HTML";
+
+esp_err_t indexHandler(httpd_req_t* request) {
+    httpd_resp_set_type(request, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    httpd_resp_set_hdr(request, "X-Content-Type-Options", "nosniff");
+    return httpd_resp_send(request, INDEX_HTML, HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t statusHandler(httpd_req_t* request) {
+    const IPAddress ip = WiFi.softAPIP();
+    char json[256];
+
+    const int written = snprintf(
+        json,
+        sizeof(json),
+        "{\"ok\":true,\"device\":\"Crawler\",\"ssid\":\"%s\","
+        "\"ip\":\"%u.%u.%u.%u\",\"uptime_ms\":%lu,"
+        "\"clients\":%u,\"free_heap\":%lu,\"web_version\":\"%s\"}",
+        Config::WEB_AP_SSID,
+        static_cast<unsigned int>(ip[0]),
+        static_cast<unsigned int>(ip[1]),
+        static_cast<unsigned int>(ip[2]),
+        static_cast<unsigned int>(ip[3]),
+        static_cast<unsigned long>(millis()),
+        static_cast<unsigned int>(WiFi.softAPgetStationNum()),
+        static_cast<unsigned long>(ESP.getFreeHeap()),
+        Config::WEB_UI_VERSION);
+
+    if (written <= 0 || written >= static_cast<int>(sizeof(json))) {
+        httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Status serialization failed");
+        return ESP_FAIL;
+    }
+
+    httpd_resp_set_type(request, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    return httpd_resp_send(request, json, written);
+}
+
+} // namespace
+
+bool webServerBegin() {
+    if (httpServer != nullptr) {
+        Serial.println("Веб-сервер уже запущен.");
+        return true;
+    }
+
+    WiFi.persistent(false);
+    WiFi.mode(WIFI_AP);
+    WiFi.setSleep(false);
+
+    const IPAddress apIp(192, 168, 4, 1);
+    const IPAddress gateway(192, 168, 4, 1);
+    const IPAddress subnet(255, 255, 255, 0);
+
+    if (!WiFi.softAPConfig(apIp, gateway, subnet)) {
+        Serial.println("ОШИБКА: не удалось настроить IP точки доступа Wi-Fi.");
+        WiFi.mode(WIFI_OFF);
+        return false;
+    }
+
+    // Пароль создаётся заново при каждом запуске. Он не хранится в открытом
+    // виде в репозитории и выводится в Serial Monitor для локального доступа.
+    const uint32_t randomHigh = esp_random();
+    const uint32_t randomLow = esp_random();
+    snprintf(accessPassword,
+             sizeof(accessPassword),
+             "CR-%08lX%08lX",
+             static_cast<unsigned long>(randomHigh),
+             static_cast<unsigned long>(randomLow));
+
+    if (!WiFi.softAP(Config::WEB_AP_SSID,
+                     accessPassword,
+                     Config::WEB_AP_CHANNEL,
+                     false,
+                     Config::WEB_AP_MAX_CLIENTS)) {
+        Serial.println("ОШИБКА: ESP32 не смогла запустить точку доступа Wi-Fi.");
+        WiFi.mode(WIFI_OFF);
+        return false;
+    }
+
+    httpd_config_t serverConfig = HTTPD_DEFAULT_CONFIG();
+    serverConfig.server_port = Config::WEB_HTTP_PORT;
+    serverConfig.stack_size = 6144;
+    serverConfig.max_uri_handlers = 4;
+    serverConfig.lru_purge_enable = true;
+    serverConfig.recv_wait_timeout = 2;
+    serverConfig.send_wait_timeout = 2;
+
+    const esp_err_t startResult = httpd_start(&httpServer, &serverConfig);
+    if (startResult != ESP_OK) {
+        httpServer = nullptr;
+        Serial.printf("ОШИБКА запуска HTTP-сервера: %s\n", esp_err_to_name(startResult));
+        WiFi.softAPdisconnect(true);
+        WiFi.mode(WIFI_OFF);
+        return false;
+    }
+
+    httpd_uri_t indexUri = {};
+    indexUri.uri = "/";
+    indexUri.method = HTTP_GET;
+    indexUri.handler = indexHandler;
+    indexUri.user_ctx = nullptr;
+
+    httpd_uri_t statusUri = {};
+    statusUri.uri = "/api/status";
+    statusUri.method = HTTP_GET;
+    statusUri.handler = statusHandler;
+    statusUri.user_ctx = nullptr;
+
+    esp_err_t registerResult = httpd_register_uri_handler(httpServer, &indexUri);
+    if (registerResult == ESP_OK) {
+        registerResult = httpd_register_uri_handler(httpServer, &statusUri);
+    }
+
+    if (registerResult != ESP_OK) {
+        Serial.printf("ОШИБКА регистрации веб-маршрута: %s\n", esp_err_to_name(registerResult));
+        httpd_stop(httpServer);
+        httpServer = nullptr;
+        WiFi.softAPdisconnect(true);
+        WiFi.mode(WIFI_OFF);
+        return false;
+    }
+
+    const IPAddress actualIp = WiFi.softAPIP();
+    Serial.println();
+    Serial.println("Локальная веб-панель запущена.");
+    Serial.printf("Wi-Fi SSID: %s\n", Config::WEB_AP_SSID);
+    Serial.printf("Wi-Fi пароль: %s\n", accessPassword);
+    Serial.printf("Адрес панели: http://%u.%u.%u.%u/\n",
+                  static_cast<unsigned int>(actualIp[0]),
+                  static_cast<unsigned int>(actualIp[1]),
+                  static_cast<unsigned int>(actualIp[2]),
+                  static_cast<unsigned int>(actualIp[3]));
+    Serial.println("Пароль Wi-Fi генерируется заново при каждом включении ESP32.");
+    Serial.println("Веб-панель первого этапа доступна только для просмотра статуса.");
+    Serial.println();
+
+    return true;
+}
