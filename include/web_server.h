@@ -42,6 +42,7 @@ struct WebTelemetrySnapshot {
     WebCalibrationAxisTelemetry axes[4];
     uint32_t updatedAtMs = 0;
     bool calibrationReady = false;
+    bool calibrationPendingSave = false;
     bool centersSet = false;
     bool rangeCapturing = false;
     bool allChannelsValid = false;

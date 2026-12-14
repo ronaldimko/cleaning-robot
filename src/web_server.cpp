@@ -322,6 +322,10 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
         <div class="metric-label">Сбор диапазонов</div>
         <div class="metric-value" id="rangeState">Не активен</div>
       </div>
+      <div class="state-box">
+        <div class="metric-label">Состояние сохранения</div>
+        <div class="metric-value" id="saveState">Не готово</div>
+      </div>
     </div>
     <div class="axis-settings">
       <div class="axis-setting">
@@ -362,7 +366,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
     <h2>Текущий этап</h2>
     <div class="notice">
       Веб-соединение работает в режиме просмотра. Управление приводами и изменение калибровки через браузер пока не активированы.
-      Радиоуправление платформой остаётся основным способом управления.
+      Радиоуправление остаётся основным способом движения. После начала калибровки выходы остаются заблокированными до успешного сохранения нового профиля.
     </div>
   </section>
 
@@ -507,6 +511,9 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
 
       el("centersState").textContent = data.centers_set ? "Готов" : "Не измерен";
       el("rangeState").textContent = data.range_capturing ? "Идёт сбор" : "Не активен";
+      el("saveState").textContent = data.pending_save
+        ? "Не сохранено · ARM заблокирован"
+        : (data.calibration_ready ? "Профиль сохранён" : "Нет готового профиля");
 
       const message = data.busy ? "Выполняется: " + data.message : data.message;
       el("calOperationMessage").textContent = message;
@@ -850,6 +857,7 @@ esp_err_t calibrationStateHandler(httpd_req_t* request) {
         snapshot.calibrationReady ? "true" : "false",
         snapshot.centersSet ? "true" : "false",
         snapshot.rangeCapturing ? "true" : "false",
+        snapshot.calibrationPendingSave ? "true" : "false",
         busy ? "true" : "false",
         success ? "true" : "false",
         static_cast<unsigned long>(requestId),

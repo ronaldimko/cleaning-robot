@@ -58,6 +58,7 @@ uint16_t lastBrushDacCode = 0;
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 uint32_t lastWebTelemetryMs = 0;
+bool calibrationChangesPending = false;
 
 // writeAllDacsZero объявлена заранее, так как используется в общем disarm.
 bool writeAllDacsZero();
@@ -261,6 +262,7 @@ bool disarmForCalibrationChange() {
     if (!writeAllDacsZero()) {
         // Если ноль не подтверждён, запрещаем повторный ARM до новой полной калибровки.
         dacDevicesReady = false;
+        calibrationChangesPending = true;
         radioCalibration.invalidate();
         Serial.println("ОШИБКА: DAC не подтвердили ноль. Радиоуправление заблокировано; проверьте I2C/DAC.");
         return false;
@@ -317,6 +319,7 @@ bool captureNeutralCenters() {
     if (!disarmForCalibrationChange()) {
         return false;
     }
+    calibrationChangesPending = true;
     radioCalibration.invalidate();
 
     constexpr uint32_t SAMPLE_INTERVAL_MS = 20;
@@ -775,6 +778,7 @@ void handleCommand(const char* rawCommand) {
             Serial.println("Сначала выполните успешную команду cal center.");
             return;
         }
+        calibrationChangesPending = true;
         lastRangeNoticeMs = millis();
         Serial.println("Сбор диапазонов начат. Медленно переместите CH1-CH4 до обоих крайних положений.");
         Serial.println("Когда все четыре канала прошли полный ход, отправьте: cal range stop");
@@ -786,6 +790,7 @@ void handleCommand(const char* rawCommand) {
             Serial.println("Проверка диапазона остановлена: DAC не подтвердили ноль; калибровка заблокирована.");
             return;
         }
+        calibrationChangesPending = true;
         if (radioCalibration.finishRangeCapture()) {
             Serial.println("Диапазоны проверены. Выполните cal status, затем cal save.");
         } else {
@@ -803,6 +808,7 @@ void handleCommand(const char* rawCommand) {
             return;
         }
         if (radioCalibration.save()) {
+            calibrationChangesPending = false;
             Serial.println("Калибровка сохранена во внутреннюю память ESP32 (NVS).");
         } else {
             Serial.println("ОШИБКА: калибровка не готова или запись в NVS не удалась. Выполните cal status.");
@@ -813,6 +819,7 @@ void handleCommand(const char* rawCommand) {
     if (command == "cal reset") {
         disarmForCalibrationChange();
         const bool nvsCleared = radioCalibration.reset();
+        calibrationChangesPending = true;
         if (nvsCleared) {
             Serial.println("Калибровка удалена из NVS и из оперативной памяти.");
         } else {
@@ -834,6 +841,7 @@ void handleCommand(const char* rawCommand) {
             }
             if (radioCalibration.setDeadband(
                     static_cast<uint8_t>(channelNumber - 1), deadband)) {
+                calibrationChangesPending = true;
                 Serial.println("Мёртвая зона изменена. Для сохранения выполните cal save.");
             } else {
                 Serial.println(channelNumber == 3
@@ -859,6 +867,7 @@ void handleCommand(const char* rawCommand) {
                 const bool inverted = (state == "on" || state == "1");
                 radioCalibration.setInverted(
                     static_cast<uint8_t>(channelNumber - 1), inverted);
+                calibrationChangesPending = true;
                 Serial.print("Инверсия ");
                 Serial.print(inverted ? "включена" : "выключена");
                 Serial.println(". Для сохранения выполните cal save.");
@@ -1086,6 +1095,7 @@ void processWebCalibrationCommands() {
             }
             if (radioCalibration.beginRangeCapture()) {
                 lastRangeNoticeMs = millis();
+                calibrationChangesPending = true;
                 success = true;
                 message = "Сбор диапазонов начат. Проведите каждый канал через оба крайних положения.";
             } else {
@@ -1098,6 +1108,7 @@ void processWebCalibrationCommands() {
                 message = "Ошибка: DAC не подтвердили ноль. Диапазоны не приняты.";
                 break;
             }
+            calibrationChangesPending = true;
             success = radioCalibration.finishRangeCapture();
             message = success
                 ? "Диапазоны проверены. Проверьте значения и сохраните калибровку."
@@ -1110,6 +1121,7 @@ void processWebCalibrationCommands() {
                 break;
             }
             success = radioCalibration.save();
+            if (success) calibrationChangesPending = false;
             message = success
                 ? "Калибровка сохранена во внутреннюю память ESP32."
                 : "Не удалось сохранить: калибровка не готова или ошибка записи NVS.";
@@ -1118,6 +1130,7 @@ void processWebCalibrationCommands() {
         case WebCalibrationCommandType::RESET: {
             disarmForCalibrationChange();
             const bool nvsCleared = radioCalibration.reset();
+            calibrationChangesPending = true;
             success = nvsCleared;
             message = nvsCleared
                 ? "Калибровка удалена из NVS и оперативной памяти."
@@ -1142,6 +1155,7 @@ void processWebCalibrationCommands() {
                     static_cast<uint8_t>(command.channel - 1U), command.deadband)) {
                 success = radioCalibration.setInverted(
                     static_cast<uint8_t>(command.channel - 1U), command.inverted);
+                if (success) calibrationChangesPending = true;
                 message = success
                     ? "Параметры канала применены. Нажмите «Сохранить калибровку» для записи в NVS."
                     : "Не удалось применить инверсию канала.";
@@ -1188,7 +1202,7 @@ void loop() {
         steering.value, throttle.value, brushInput.value, actuatorInput.value,
         allCalibratedInputsValid, radioCalibration.isReady(), nowMs);
 
-    const bool globalPermit = safetyStatus.armed;
+    const bool globalPermit = safetyStatus.armed && !calibrationChangesPending;
 
     // Публикуем только диагностический снимок для веб-панели 20 раз в секунду.
     // HTTP-задача читает копию снимка и не обращается к объектам управления.
@@ -1205,6 +1219,7 @@ void loop() {
         WebTelemetrySnapshot webSnapshot{};
         webSnapshot.updatedAtMs = nowMs;
         webSnapshot.calibrationReady = radioCalibration.isReady();
+        webSnapshot.calibrationPendingSave = calibrationChangesPending;
         webSnapshot.centersSet = radioCalibration.hasCenters();
         webSnapshot.rangeCapturing = radioCalibration.isCapturingRange();
         webSnapshot.allChannelsValid = snapshot.allChannelsValid;
