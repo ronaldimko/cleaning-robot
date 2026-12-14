@@ -277,6 +277,25 @@ bool RadioCalibration::isReady() const {
     return ready_;
 }
 
+bool RadioCalibration::hasCenters() const {
+    return centersSet_;
+}
+
+bool RadioCalibration::isCapturingRange() const {
+    return rangeCapturing_;
+}
+
+void RadioCalibration::invalidate() {
+    // Перед новой процедурой измерения старый профиль не должен снова разрешить привод.
+    ready_ = false;
+    centersSet_ = false;
+    rangeCapturing_ = false;
+    for (uint8_t i = 0; i < CHANNEL_COUNT; ++i) {
+        capturedMin_[i] = 0;
+        capturedMax_[i] = 0;
+    }
+}
+
 bool RadioCalibration::isCapturingRange() const {
     return rangeCapturing_;
 }

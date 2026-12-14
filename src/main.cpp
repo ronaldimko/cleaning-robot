@@ -59,6 +59,9 @@ uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 uint32_t lastWebTelemetryMs = 0;
 
+// writeAllDacsZero объявлена заранее, так как используется в общем disarm.
+bool writeAllDacsZero();
+
 // BTS7960: RPWM/LPWM на GPIO25/26, объединённые R_EN/L_EN на GPIO27.
 // 20 кГц укладываются в паспортную возможность BTS7960 (до 25 кГц).
 constexpr uint32_t BTS7960_PWM_FREQUENCY_HZ = 20000;
@@ -244,12 +247,20 @@ void updateBts7960Outputs(const ActuatorCommand& command,
 // перед изменением калибровки. После этого требуется новая нейтральная
 // выдержка, прежде чем радиоуправление снова получит разрешение.
 void disarmForCalibrationChange() {
+    // Любая операция настройки отменяет ручной DAC override и гасит все аналоговые задания.
+    manualDacOverride = false;
+    radioDacWasEnabled = false;
+
     forceBts7960Safe();
     relayController.forceInactive();
     driveController.reset();
     brushController.reset();
     actuatorController.reset();
     radioSafety.reset();
+
+    if (!writeAllDacsZero()) {
+        Serial.println("ПРЕДУПРЕЖДЕНИЕ: не все DAC подтвердили запись нуля при снятии разрешения.");
+    }
 }
 
 const RadioChannelReading& channelAt(const RadioSnapshot& snapshot, uint8_t index) {
@@ -297,8 +308,9 @@ void printChannel(const char* name,
 }
 
 bool captureNeutralCenters() {
-    // Команда блокирующая (до 2 секунд): отключить реле ДО начала измерения.
+    // Команда блокирующая (до 2 секунд): снять ARM, сбросить DAC и инвалидировать старый профиль.
     disarmForCalibrationChange();
+    radioCalibration.invalidate();
 
     constexpr uint32_t SAMPLE_INTERVAL_MS = 20;
 
@@ -1019,7 +1031,97 @@ void printDiagnostics(const RadioSnapshot& snapshot,
     }
 }
 
+
+void processWebCalibrationCommands() {
+    WebCalibrationCommand command{};
+    if (!webServerTakeCalibrationCommand(command)) {
+        return;
+    }
+
+    bool success = false;
+    const char* message = "Неизвестная команда калибровки.";
+
+    switch (command.type) {
+        case WebCalibrationCommandType::CENTER:
+            success = captureNeutralCenters();
+            message = success
+                ? "Центр измерен. Теперь соберите минимумы и максимумы каналов."
+                : "Ошибка измерения центра. Проверьте сигнал и неподвижность органов управления.";
+            break;
+
+        case WebCalibrationCommandType::RANGE_START:
+            disarmForCalibrationChange();
+            if (radioCalibration.beginRangeCapture()) {
+                lastRangeNoticeMs = millis();
+                success = true;
+                message = "Сбор диапазонов начат. Проведите каждый канал через оба крайних положения.";
+            } else {
+                message = "Сначала успешно измерьте центр всех четырёх каналов.";
+            }
+            break;
+
+        case WebCalibrationCommandType::RANGE_STOP:
+            disarmForCalibrationChange();
+            success = radioCalibration.finishRangeCapture();
+            message = success
+                ? "Диапазоны проверены. Проверьте значения и сохраните калибровку."
+                : "Диапазон недостаточен или центр не находится между крайними значениями. Повторите сбор.";
+            break;
+
+        case WebCalibrationCommandType::SAVE:
+            disarmForCalibrationChange();
+            success = radioCalibration.save();
+            message = success
+                ? "Калибровка сохранена во внутреннюю память ESP32."
+                : "Не удалось сохранить: калибровка не готова или ошибка записи NVS.";
+            break;
+
+        case WebCalibrationCommandType::RESET: {
+            disarmForCalibrationChange();
+            const bool nvsCleared = radioCalibration.reset();
+            success = nvsCleared;
+            message = nvsCleared
+                ? "Калибровка удалена из NVS и оперативной памяти."
+                : "Оперативная калибровка сброшена, но очистка NVS не подтверждена.";
+            break;
+        }
+
+        case WebCalibrationCommandType::SET_AXIS:
+            if (command.channel < 1 || command.channel > 4) {
+                message = "Неверный номер канала.";
+                break;
+            }
+            if (!radioCalibration.isReady()) {
+                message = "Сначала завершите калибровку всех четырёх каналов.";
+                break;
+            }
+            disarmForCalibrationChange();
+            if (radioCalibration.setDeadband(
+                    static_cast<uint8_t>(command.channel - 1U), command.deadband)) {
+                success = radioCalibration.setInverted(
+                    static_cast<uint8_t>(command.channel - 1U), command.inverted);
+                message = success
+                    ? "Параметры канала применены. Нажмите «Сохранить калибровку» для записи в NVS."
+                    : "Не удалось применить инверсию канала.";
+            } else {
+                message = command.channel == 3
+                    ? "Для CH3 допустима нейтральная зона 0.25–0.40."
+                    : "Для CH1, CH2 и CH4 допустима мёртвая зона 0.00–0.20.";
+            }
+            break;
+    }
+
+    Serial.printf("[WEB CAL] request=%lu result=%s: %s\\n",
+                  static_cast<unsigned long>(command.requestId),
+                  success ? "OK" : "ERROR",
+                  message);
+    webServerReportCalibrationCommand(command.requestId, success, message);
+}
+
 void loop() {
+    // HTTP-обработчики только ставят команды в очередь; выполнение — здесь, в основном цикле.
+    processWebCalibrationCommands();
+
     // 1. Обслужить команды пользователя и получить свежие PWM-импульсы.
     pollSerialCommands();
     const RadioSnapshot snapshot = radioInput.read();
@@ -1061,10 +1163,19 @@ void loop() {
         WebTelemetrySnapshot webSnapshot{};
         webSnapshot.updatedAtMs = nowMs;
         webSnapshot.calibrationReady = radioCalibration.isReady();
+        webSnapshot.centersSet = radioCalibration.hasCenters();
+        webSnapshot.rangeCapturing = radioCalibration.isCapturingRange();
         webSnapshot.allChannelsValid = snapshot.allChannelsValid;
         webSnapshot.armed = globalPermit;
 
         for (uint8_t i = 0; i < 4; ++i) {
+            const AxisCalibration& axis = radioCalibration.getAxis(i);
+            webSnapshot.axes[i].minUs = axis.minUs;
+            webSnapshot.axes[i].centerUs = axis.centerUs;
+            webSnapshot.axes[i].maxUs = axis.maxUs;
+            webSnapshot.axes[i].deadband = axis.deadband;
+            webSnapshot.axes[i].inverted = axis.inverted;
+
             webSnapshot.channels[i].pulseUs = rawChannels[i]->pulseUs;
             webSnapshot.channels[i].ageMs = rawChannels[i]->ageMs;
             webSnapshot.channels[i].signalValid = rawChannels[i]->valid;

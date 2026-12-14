@@ -32,7 +32,9 @@ public:
     bool setInverted(uint8_t channelIndex, bool inverted);
 
     bool isReady() const;
+    bool hasCenters() const;
     bool isCapturingRange() const;
+    void invalidate();
     const AxisCalibration& getAxis(uint8_t channelIndex) const;
     CalibratedChannel normalize(uint8_t channelIndex,
                                 const RadioChannelReading& reading) const;
