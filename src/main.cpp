@@ -374,7 +374,10 @@ bool captureNeutralCenters() {
         return false;
     }
 
-    disarmForCalibrationChange();
+    if (!disarmForCalibrationChange()) {
+        Serial.println("ОШИБКА: после измерения центра DAC не подтвердили ноль. Центр не принят.");
+        return false;
+    }
     Serial.println("Нейтраль записана:");
     for (uint8_t i = 0; i < 4; ++i) {
         Serial.print("CH");
