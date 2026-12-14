@@ -246,7 +246,7 @@ void updateBts7960Outputs(const ActuatorCommand& command,
 // Немедленно запрещаем выходы и сбрасываем программные контуры
 // перед изменением калибровки. После этого требуется новая нейтральная
 // выдержка, прежде чем радиоуправление снова получит разрешение.
-void disarmForCalibrationChange() {
+bool disarmForCalibrationChange() {
     // Любая операция настройки отменяет ручной DAC override и гасит все аналоговые задания.
     manualDacOverride = false;
     radioDacWasEnabled = false;
@@ -259,8 +259,13 @@ void disarmForCalibrationChange() {
     radioSafety.reset();
 
     if (!writeAllDacsZero()) {
-        Serial.println("ПРЕДУПРЕЖДЕНИЕ: не все DAC подтвердили запись нуля при снятии разрешения.");
+        // Если ноль не подтверждён, запрещаем повторный ARM до новой полной калибровки.
+        dacDevicesReady = false;
+        radioCalibration.invalidate();
+        Serial.println("ОШИБКА: DAC не подтвердили ноль. Радиоуправление заблокировано; проверьте I2C/DAC.");
+        return false;
     }
+    return true;
 }
 
 const RadioChannelReading& channelAt(const RadioSnapshot& snapshot, uint8_t index) {
@@ -309,7 +314,9 @@ void printChannel(const char* name,
 
 bool captureNeutralCenters() {
     // Команда блокирующая (до 2 секунд): снять ARM, сбросить DAC и инвалидировать старый профиль.
-    disarmForCalibrationChange();
+    if (!disarmForCalibrationChange()) {
+        return false;
+    }
     radioCalibration.invalidate();
 
     constexpr uint32_t SAMPLE_INTERVAL_MS = 20;
@@ -699,10 +706,18 @@ void handleCommand(const char* rawCommand) {
 
         // DAC-команды переведены в ручной тестовый режим.
         // Сначала снять радиоуправление и обнулить все каналы, затем задать тестовый код.
+        if (!disarmForCalibrationChange()) {
+            Serial.println("Тест DAC запрещён: не удалось подтвердить нулевые значения всех каналов.");
+            return;
+        }
         manualDacOverride = true;
-        disarmForCalibrationChange();
-        initializeDacDevices();
-        writeAllDacsZero();
+        dacDevicesReady = initializeDacDevices();
+        if (!dacDevicesReady || !writeAllDacsZero()) {
+            manualDacOverride = false;
+            dacDevicesReady = false;
+            Serial.println("Тест DAC остановлен: проверьте наличие всех трёх MCP4725 и шины I2C.");
+            return;
+        }
 
         if (command == "dac zero") {
             const bool ok = writeAllDacsZero();
@@ -752,11 +767,14 @@ void handleCommand(const char* rawCommand) {
     }
 
     if (command == "cal range start") {
-        if (!radioCalibration.beginRangeCapture()) {
-            Serial.println("Сначала выполните cal center.");
+        if (!disarmForCalibrationChange()) {
+            Serial.println("Сбор диапазонов запрещён: DAC не подтвердили ноль.");
             return;
         }
-        disarmForCalibrationChange();
+        if (!radioCalibration.beginRangeCapture()) {
+            Serial.println("Сначала выполните успешную команду cal center.");
+            return;
+        }
         lastRangeNoticeMs = millis();
         Serial.println("Сбор диапазонов начат. Медленно переместите CH1-CH4 до обоих крайних положений.");
         Serial.println("Когда все четыре канала прошли полный ход, отправьте: cal range stop");
@@ -764,7 +782,10 @@ void handleCommand(const char* rawCommand) {
     }
 
     if (command == "cal range stop") {
-        disarmForCalibrationChange();
+        if (!disarmForCalibrationChange()) {
+            Serial.println("Проверка диапазона остановлена: DAC не подтвердили ноль; калибровка заблокирована.");
+            return;
+        }
         if (radioCalibration.finishRangeCapture()) {
             Serial.println("Диапазоны проверены. Выполните cal status, затем cal save.");
         } else {
@@ -777,7 +798,10 @@ void handleCommand(const char* rawCommand) {
     if (command == "cal save") {
         // Запись NVS может временно задержать цикл: сохраняем только после
         // снятия ARM и принудительного отключения доступных релейных выходов.
-        disarmForCalibrationChange();
+        if (!disarmForCalibrationChange()) {
+            Serial.println("Сохранение отменено: DAC не подтвердили ноль, калибровка заблокирована.");
+            return;
+        }
         if (radioCalibration.save()) {
             Serial.println("Калибровка сохранена во внутреннюю память ESP32 (NVS).");
         } else {
@@ -803,8 +827,11 @@ void handleCommand(const char* rawCommand) {
         if (channelNumber < 1 || channelNumber > 4) {
             Serial.println("Номер канала должен быть от 1 до 4.");
         } else {
-            // Сначала снять разрешение, затем менять параметры оси.
-            disarmForCalibrationChange();
+            // Сначала снять разрешение и подтвердить нулевые значения DAC.
+            if (!disarmForCalibrationChange()) {
+                Serial.println("Изменение отменено: DAC не подтвердили ноль.");
+                return;
+            }
             if (radioCalibration.setDeadband(
                     static_cast<uint8_t>(channelNumber - 1), deadband)) {
                 Serial.println("Мёртвая зона изменена. Для сохранения выполните cal save.");
@@ -825,7 +852,10 @@ void handleCommand(const char* rawCommand) {
             String state(invertText);
             if (state == "on" || state == "1" ||
                 state == "off" || state == "0") {
-                disarmForCalibrationChange();
+                if (!disarmForCalibrationChange()) {
+                    Serial.println("Изменение отменено: DAC не подтвердили ноль.");
+                    return;
+                }
                 const bool inverted = (state == "on" || state == "1");
                 radioCalibration.setInverted(
                     static_cast<uint8_t>(channelNumber - 1), inverted);
@@ -1050,7 +1080,10 @@ void processWebCalibrationCommands() {
             break;
 
         case WebCalibrationCommandType::RANGE_START:
-            disarmForCalibrationChange();
+            if (!disarmForCalibrationChange()) {
+                message = "Ошибка: DAC не подтвердили ноль. Проверка и управление заблокированы.";
+                break;
+            }
             if (radioCalibration.beginRangeCapture()) {
                 lastRangeNoticeMs = millis();
                 success = true;
@@ -1061,7 +1094,10 @@ void processWebCalibrationCommands() {
             break;
 
         case WebCalibrationCommandType::RANGE_STOP:
-            disarmForCalibrationChange();
+            if (!disarmForCalibrationChange()) {
+                message = "Ошибка: DAC не подтвердили ноль. Диапазоны не приняты.";
+                break;
+            }
             success = radioCalibration.finishRangeCapture();
             message = success
                 ? "Диапазоны проверены. Проверьте значения и сохраните калибровку."
@@ -1069,7 +1105,10 @@ void processWebCalibrationCommands() {
             break;
 
         case WebCalibrationCommandType::SAVE:
-            disarmForCalibrationChange();
+            if (!disarmForCalibrationChange()) {
+                message = "Ошибка: DAC не подтвердили ноль. Калибровка не сохранена.";
+                break;
+            }
             success = radioCalibration.save();
             message = success
                 ? "Калибровка сохранена во внутреннюю память ESP32."
@@ -1095,7 +1134,10 @@ void processWebCalibrationCommands() {
                 message = "Сначала завершите калибровку всех четырёх каналов.";
                 break;
             }
-            disarmForCalibrationChange();
+            if (!disarmForCalibrationChange()) {
+                message = "Параметры не изменены: DAC не подтвердили ноль.";
+                break;
+            }
             if (radioCalibration.setDeadband(
                     static_cast<uint8_t>(command.channel - 1U), command.deadband)) {
                 success = radioCalibration.setInverted(
@@ -1111,7 +1153,7 @@ void processWebCalibrationCommands() {
             break;
     }
 
-    Serial.printf("[WEB CAL] request=%lu result=%s: %s\\n",
+    Serial.printf("[WEB CAL] request=%lu result=%s: %s\n",
                   static_cast<unsigned long>(command.requestId),
                   success ? "OK" : "ERROR",
                   message);
