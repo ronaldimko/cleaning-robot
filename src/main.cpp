@@ -15,6 +15,7 @@
 #include "relay_control.h"
 #include "relay_mapping.h"
 #include "mcp4725_dac.h"
+#include "web_server.h"
 
 #if __has_include(<esp_arduino_version.h>)
 #include <esp_arduino_version.h>
@@ -900,6 +901,7 @@ void setup() {
     Serial.println("Перед движением стиков проверьте, что при старте все SSR не активны.");
     Serial.println("Команда i2c scan ищет I2C-адреса, не записывая данные в DAC.");
     printHelp();
+    webServerBegin();
 }
 
 // Печать диагностических данных вынесена из loop(), чтобы цикл управления
