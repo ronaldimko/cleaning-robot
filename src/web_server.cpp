@@ -5,13 +5,21 @@
 #include <esp_http_server.h>
 #include <esp_system.h>
 #include <esp_err.h>
+#include <math.h>
+#include <string.h>
 
 #include "config.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/portmacro.h"
 
 namespace {
 
 httpd_handle_t httpServer = nullptr;
 char accessPassword[24] = {0};
+
+portMUX_TYPE telemetryMux = portMUX_INITIALIZER_UNLOCKED;
+WebTelemetrySnapshot latestTelemetry{};
+bool telemetryAvailable = false;
 
 static const char INDEX_HTML[] PROGMEM = R"HTML(
 <!doctype html>
@@ -85,6 +93,66 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
       color: #d8e7ff;
       font-size: 14px;
     }
+    .channel {
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      padding: 13px;
+      min-width: 0;
+    }
+    .channel-head, .channel-data {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .channel-name { font-weight: 700; font-size: 14px; }
+    .pill {
+      border-radius: 999px;
+      padding: 3px 8px;
+      background: rgba(154,171,194,.12);
+      color: var(--muted);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .pill.ok { background: rgba(52,211,153,.12); color: var(--ok); }
+    .pill.bad { background: rgba(251,113,133,.12); color: var(--bad); }
+    .channel-data { margin-top: 9px; font-size: 12px; color: var(--muted); }
+    .channel-data strong { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+    .axis-track {
+      position: relative;
+      height: 9px;
+      margin: 13px 0 7px;
+      background: #26354b;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .axis-center {
+      position: absolute;
+      z-index: 2;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #d5e3f5;
+      opacity: .8;
+    }
+    .axis-fill {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 0;
+      background: var(--accent);
+      border-radius: 99px;
+    }
+    .channel-value {
+      font-size: 18px;
+      font-weight: 750;
+      font-variant-numeric: tabular-nums;
+    }
+    .state-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+    .state-box { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 11px; }
     footer { color: var(--muted); font-size: 12px; text-align: center; padding: 14px 8px; }
     @media (max-width: 420px) {
       body { padding: 17px 12px 30px; }
@@ -149,6 +217,51 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
   </section>
 
   <section class="card">
+    <h2>Радиоканалы CH1–CH4</h2>
+    <div class="state-grid" style="margin-bottom:11px">
+      <div class="state-box">
+        <div class="metric-label">Калибровка</div>
+        <div class="metric-value" id="calibrationState">Ожидание</div>
+      </div>
+      <div class="state-box">
+        <div class="metric-label">Общее разрешение</div>
+        <div class="metric-value" id="safetyState">DISARM</div>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="channel">
+        <div class="channel-head"><span class="channel-name">CH1 · Поворот</span><span class="pill" id="ch1state">Ожидание</span></div>
+        <div class="channel-data"><span>PWM</span><strong id="ch1pulse">— мкс</strong></div>
+        <div class="channel-data"><span>Возраст сигнала</span><strong id="ch1age">— мс</strong></div>
+        <div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch1bar"></div></div>
+        <div class="channel-data"><span>Команда</span><strong class="channel-value" id="ch1value">UNCAL</strong></div>
+      </div>
+      <div class="channel">
+        <div class="channel-head"><span class="channel-name">CH2 · Движение</span><span class="pill" id="ch2state">Ожидание</span></div>
+        <div class="channel-data"><span>PWM</span><strong id="ch2pulse">— мкс</strong></div>
+        <div class="channel-data"><span>Возраст сигнала</span><strong id="ch2age">— мс</strong></div>
+        <div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch2bar"></div></div>
+        <div class="channel-data"><span>Команда</span><strong class="channel-value" id="ch2value">UNCAL</strong></div>
+      </div>
+      <div class="channel">
+        <div class="channel-head"><span class="channel-name">CH3 · Щётка</span><span class="pill" id="ch3state">Ожидание</span></div>
+        <div class="channel-data"><span>PWM</span><strong id="ch3pulse">— мкс</strong></div>
+        <div class="channel-data"><span>Возраст сигнала</span><strong id="ch3age">— мс</strong></div>
+        <div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch3bar"></div></div>
+        <div class="channel-data"><span>Команда</span><strong class="channel-value" id="ch3value">UNCAL</strong></div>
+      </div>
+      <div class="channel">
+        <div class="channel-head"><span class="channel-name">CH4 · Актуатор</span><span class="pill" id="ch4state">Ожидание</span></div>
+        <div class="channel-data"><span>PWM</span><strong id="ch4pulse">— мкс</strong></div>
+        <div class="channel-data"><span>Возраст сигнала</span><strong id="ch4age">— мс</strong></div>
+        <div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch4bar"></div></div>
+        <div class="channel-data"><span>Команда</span><strong class="channel-value" id="ch4value">UNCAL</strong></div>
+      </div>
+    </div>
+    <p class="muted" id="telemetryTime" style="margin:12px 0 0">Ожидание данных радиоприёмника…</p>
+  </section>
+
+  <section class="card">
     <h2>Текущий этап</h2>
     <div class="notice">
       Веб-соединение работает в режиме просмотра. Управление приводами и изменение калибровки через браузер пока не активированы.
@@ -197,8 +310,65 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
     }
   }
 
+  async function refreshTelemetry() {
+    try {
+      const response = await fetch("/api/telemetry", { cache: "no-store" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const data = await response.json();
+      if (!data.ok || !data.available) throw new Error("Телеметрия ещё не опубликована");
+
+      el("calibrationState").textContent = data.calibration_ready ? "ГОТОВА" : "НЕ ВЫПОЛНЕНА";
+      el("safetyState").textContent = data.armed ? "ARMED" : "DISARM";
+      el("safetyState").style.color = data.armed ? "var(--ok)" : "var(--muted)";
+
+      data.channels.forEach((channel) => {
+        const prefix = "ch" + channel.id;
+        const state = el(prefix + "state");
+        el(prefix + "pulse").textContent = channel.pulse_us + " мкс";
+        el(prefix + "age").textContent = channel.age_ms + " мс";
+
+        if (!channel.signal_valid) {
+          state.textContent = "Нет сигнала";
+          state.className = "pill bad";
+        } else if (!channel.calibrated_valid) {
+          state.textContent = "PWM OK · UNCAL";
+          state.className = "pill";
+        } else {
+          state.textContent = "Сигнал OK";
+          state.className = "pill ok";
+        }
+
+        if (channel.calibrated_valid && Number.isFinite(channel.value)) {
+          const value = Math.max(-1, Math.min(1, channel.value));
+          const fill = el(prefix + "bar");
+          fill.style.left = (value < 0 ? 50 + value * 50 : 50) + "%";
+          fill.style.width = (Math.abs(value) * 50) + "%";
+          el(prefix + "value").textContent = (value > 0 ? "+" : "") + value.toFixed(3);
+        } else {
+          el(prefix + "bar").style.width = "0";
+          el(prefix + "bar").style.left = "50%";
+          el(prefix + "value").textContent = "UNCAL";
+        }
+      });
+
+      el("telemetryTime").textContent =
+        "Обновление ESP32: " + data.updated_ms + " мс от запуска · обновление панели 4 раза/с";
+    } catch (error) {
+      el("telemetryTime").textContent = "Нет актуальной телеметрии: " + error.message;
+      for (let i = 1; i <= 4; i++) {
+        const state = el("ch" + i + "state");
+        if (state) {
+          state.textContent = "Нет данных";
+          state.className = "pill bad";
+        }
+      }
+    }
+  }
+
   refreshStatus();
+  refreshTelemetry();
   setInterval(refreshStatus, 2000);
+  setInterval(refreshTelemetry, 250);
 </script>
 </body>
 </html>
@@ -209,6 +379,69 @@ esp_err_t indexHandler(httpd_req_t* request) {
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
     httpd_resp_set_hdr(request, "X-Content-Type-Options", "nosniff");
     return httpd_resp_send(request, INDEX_HTML, HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t telemetryHandler(httpd_req_t* request) {
+    WebTelemetrySnapshot snapshot{};
+    bool available = false;
+
+    portENTER_CRITICAL(&telemetryMux);
+    snapshot = latestTelemetry;
+    available = telemetryAvailable;
+    portEXIT_CRITICAL(&telemetryMux);
+
+    char values[4][16];
+    for (uint8_t i = 0; i < 4; ++i) {
+        if (snapshot.channels[i].calibratedValid &&
+            isfinite(snapshot.channels[i].normalizedValue)) {
+            snprintf(values[i], sizeof(values[i]), "%.3f",
+                     static_cast<double>(snapshot.channels[i].normalizedValue));
+        } else {
+            strcpy(values[i], "null");
+        }
+    }
+
+    char json[1024];
+    const int written = snprintf(
+        json, sizeof(json),
+        "{\"ok\":true,\"available\":%s,\"updated_ms\":%lu,"
+        "\"calibration_ready\":%s,\"all_channels_valid\":%s,\"armed\":%s,"
+        "\"channels\":["
+        "{\"id\":1,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s},"
+        "{\"id\":2,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s},"
+        "{\"id\":3,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s},"
+        "{\"id\":4,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s}]}",
+
+        available ? "true" : "false",
+        static_cast<unsigned long>(snapshot.updatedAtMs),
+        snapshot.calibrationReady ? "true" : "false",
+        snapshot.allChannelsValid ? "true" : "false",
+        snapshot.armed ? "true" : "false",
+
+        snapshot.channels[0].pulseUs, static_cast<unsigned long>(snapshot.channels[0].ageMs),
+        snapshot.channels[0].signalValid ? "true" : "false",
+        snapshot.channels[0].calibratedValid ? "true" : "false", values[0],
+
+        snapshot.channels[1].pulseUs, static_cast<unsigned long>(snapshot.channels[1].ageMs),
+        snapshot.channels[1].signalValid ? "true" : "false",
+        snapshot.channels[1].calibratedValid ? "true" : "false", values[1],
+
+        snapshot.channels[2].pulseUs, static_cast<unsigned long>(snapshot.channels[2].ageMs),
+        snapshot.channels[2].signalValid ? "true" : "false",
+        snapshot.channels[2].calibratedValid ? "true" : "false", values[2],
+
+        snapshot.channels[3].pulseUs, static_cast<unsigned long>(snapshot.channels[3].ageMs),
+        snapshot.channels[3].signalValid ? "true" : "false",
+        snapshot.channels[3].calibratedValid ? "true" : "false", values[3]);
+
+    if (written <= 0 || written >= static_cast<int>(sizeof(json))) {
+        httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Telemetry serialization failed");
+        return ESP_FAIL;
+    }
+
+    httpd_resp_set_type(request, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    return httpd_resp_send(request, json, written);
 }
 
 esp_err_t statusHandler(httpd_req_t* request) {
@@ -242,6 +475,13 @@ esp_err_t statusHandler(httpd_req_t* request) {
 }
 
 } // namespace
+
+void webServerUpdateTelemetry(const WebTelemetrySnapshot& snapshot) {
+    portENTER_CRITICAL(&telemetryMux);
+    latestTelemetry = snapshot;
+    telemetryAvailable = true;
+    portEXIT_CRITICAL(&telemetryMux);
+}
 
 bool webServerBegin() {
     if (httpServer != nullptr) {
@@ -286,7 +526,7 @@ bool webServerBegin() {
     httpd_config_t serverConfig = HTTPD_DEFAULT_CONFIG();
     serverConfig.server_port = Config::WEB_HTTP_PORT;
     serverConfig.stack_size = 6144;
-    serverConfig.max_uri_handlers = 4;
+    serverConfig.max_uri_handlers = 5;
     serverConfig.lru_purge_enable = true;
     serverConfig.recv_wait_timeout = 2;
     serverConfig.send_wait_timeout = 2;
@@ -312,9 +552,18 @@ bool webServerBegin() {
     statusUri.handler = statusHandler;
     statusUri.user_ctx = nullptr;
 
+    httpd_uri_t telemetryUri = {};
+    telemetryUri.uri = "/api/telemetry";
+    telemetryUri.method = HTTP_GET;
+    telemetryUri.handler = telemetryHandler;
+    telemetryUri.user_ctx = nullptr;
+
     esp_err_t registerResult = httpd_register_uri_handler(httpServer, &indexUri);
     if (registerResult == ESP_OK) {
         registerResult = httpd_register_uri_handler(httpServer, &statusUri);
+    }
+    if (registerResult == ESP_OK) {
+        registerResult = httpd_register_uri_handler(httpServer, &telemetryUri);
     }
 
     if (registerResult != ESP_OK) {
@@ -337,7 +586,7 @@ bool webServerBegin() {
                   static_cast<unsigned int>(actualIp[2]),
                   static_cast<unsigned int>(actualIp[3]));
     Serial.println("Пароль Wi-Fi генерируется заново при каждом включении ESP32.");
-    Serial.println("Веб-панель первого этапа доступна только для просмотра статуса.");
+    Serial.println("Веб-панель: статус ESP32 и телеметрия радиоканалов CH1-CH4 (только чтение).");
     Serial.println();
 
     return true;
