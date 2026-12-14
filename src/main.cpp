@@ -60,6 +60,27 @@ uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 uint32_t lastWebTelemetryMs = 0;
 bool calibrationChangesPending = false;
+bool webServiceEnabled = false;
+
+// Перемычка замыкает GPIO14 на GND. Требуем пять одинаковых чтений,
+// чтобы дребезг/плохой контакт не включил точку доступа случайно.
+bool readServiceWifiJumperAtStartup() {
+    pinMode(Pins::SERVICE_WIFI_JUMPER, INPUT_PULLUP);
+    delay(20);
+
+    uint8_t activeSamples = 0;
+    constexpr uint8_t SAMPLE_COUNT = 5;
+    for (uint8_t sample = 0; sample < SAMPLE_COUNT; ++sample) {
+        if (digitalRead(Pins::SERVICE_WIFI_JUMPER) == LOW) {
+            ++activeSamples;
+        }
+        if (sample + 1U < SAMPLE_COUNT) {
+            delay(5);
+        }
+    }
+
+    return activeSamples == SAMPLE_COUNT;
+}
 
 // Запоминаем незавершённую калибровку отдельно от профиля radioCal.
 // После перезапуска старый профиль не должен автоматически разрешать движение.
@@ -1019,6 +1040,7 @@ void pollSerialCommands() {
 
 void setup() {
     releasePowerStagePins();
+    const bool serviceWifiJumperInstalled = readServiceWifiJumperAtStartup();
 
     // Как можно раньше выставить безопасный неактивный уровень SSR.
     // При active-LOW он равен HIGH; сначала загружается уровень, затем OUTPUT.
@@ -1077,7 +1099,19 @@ void setup() {
     Serial.println("Перед движением стиков проверьте, что при старте все SSR не активны.");
     Serial.println("Команда i2c scan ищет I2C-адреса, не записывая данные в DAC.");
     printHelp();
-    webServerBegin();
+
+    if (serviceWifiJumperInstalled) {
+        Serial.println("Сервисная перемычка GPIO14-GND обнаружена: запускаю Wi-Fi и веб-калибровку.");
+        webServiceEnabled = webServerBegin();
+        if (!webServiceEnabled) {
+            webServerDisable();
+            Serial.println("ОШИБКА: сервисная точка доступа не запущена.");
+        }
+    } else {
+        webServiceEnabled = false;
+        webServerDisable();
+        Serial.println("Сервисная перемычка не установлена: Wi-Fi и веб-интерфейс выключены.");
+    }
 }
 
 // Печать диагностических данных вынесена из loop(), чтобы цикл управления
@@ -1359,7 +1393,7 @@ void loop() {
 
     // Публикуем только диагностический снимок для веб-панели 20 раз в секунду.
     // HTTP-задача читает копию снимка и не обращается к объектам управления.
-    if (nowMs - lastWebTelemetryMs >= 50U) {
+    if (webServiceEnabled && nowMs - lastWebTelemetryMs >= 50U) {
         lastWebTelemetryMs = nowMs;
 
         const RadioChannelReading* rawChannels[4] = {

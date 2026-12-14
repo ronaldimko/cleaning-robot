@@ -10,6 +10,7 @@ constexpr uint8_t RADIO_CH1_STEERING = 35;
 constexpr uint8_t RADIO_CH2_THROTTLE = 34;
 constexpr uint8_t RADIO_CH3_BRUSH = 32;
 constexpr uint8_t RADIO_CH4_ACTUATOR = 33;
+constexpr uint8_t SERVICE_WIFI_JUMPER = 14; // Перемычка GPIO14-GND включает сервисный Wi-Fi при старте.
 constexpr uint8_t I2C0_SDA = 21;
 constexpr uint8_t I2C0_SCL = 22;
 constexpr uint8_t I2C1_SDA = 18;

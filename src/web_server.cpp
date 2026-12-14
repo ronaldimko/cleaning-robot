@@ -914,6 +914,23 @@ void webServerReportCalibrationCommand(uint32_t requestId,
     portEXIT_CRITICAL(&calibrationCommandMux);
 }
 
+void webServerDisable() {
+    // В штатном варианте функция вызывается при загрузке без сервисной перемычки.
+    // Также корректно останавливает сервер, если её вызовут после его запуска.
+    if (httpServer != nullptr) {
+        const esp_err_t stopResult = httpd_stop(httpServer);
+        httpServer = nullptr;
+        if (stopResult != ESP_OK) {
+            Serial.printf("Предупреждение: ошибка остановки HTTP-сервера: %s\n",
+                          esp_err_to_name(stopResult));
+        }
+    }
+
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_OFF);
+    Serial.println("Сервисный Wi-Fi отключён.");
+}
+
 bool webServerBegin() {
     if (httpServer != nullptr) {
         Serial.println("Веб-сервер уже запущен.");

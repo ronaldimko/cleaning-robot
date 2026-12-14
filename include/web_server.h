@@ -49,6 +49,7 @@ struct WebTelemetrySnapshot {
     bool armed = false;
 };
 
+void webServerDisable();
 bool webServerBegin();
 void webServerUpdateTelemetry(const WebTelemetrySnapshot& snapshot);
 
