@@ -3,6 +3,7 @@
 #include <string.h>
 #include <math.h>
 #include <Wire.h>
+#include <Preferences.h>
 
 #include "pins.h"
 #include "config.h"
@@ -59,6 +60,48 @@ uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 uint32_t lastWebTelemetryMs = 0;
 bool calibrationChangesPending = false;
+
+// Запоминаем незавершённую калибровку отдельно от профиля radioCal.
+// После перезапуска старый профиль не должен автоматически разрешать движение.
+bool writePersistentCalibrationLock(bool locked) {
+    Preferences preferences;
+    if (!preferences.begin("radioSafe", false)) {
+        return false;
+    }
+    const bool success = preferences.putBool("calLock", locked) > 0;
+    preferences.end();
+    return success;
+}
+
+bool readPersistentCalibrationLock(bool& locked) {
+    Preferences preferences;
+    // Открываем namespace в режиме записи, чтобы безопасно создать его при первом запуске.
+    if (!preferences.begin("radioSafe", false)) {
+        return false;
+    }
+    locked = preferences.getBool("calLock", false);
+    preferences.end();
+    return true;
+}
+
+bool markCalibrationChangesPending() {
+    calibrationChangesPending = true;
+    if (!writePersistentCalibrationLock(true)) {
+        Serial.println("ОШИБКА: не удалось сохранить блокировку калибровки в NVS. Операция отменена.");
+        return false;
+    }
+    return true;
+}
+
+bool clearCalibrationChangesPending() {
+    if (!writePersistentCalibrationLock(false)) {
+        calibrationChangesPending = true;
+        Serial.println("ОШИБКА: новый профиль записан, но не удалось снять блокировку NVS. Повторите сохранение.");
+        return false;
+    }
+    calibrationChangesPending = false;
+    return true;
+}
 
 // writeAllDacsZero объявлена заранее, так как используется в общем disarm.
 bool writeAllDacsZero();
@@ -263,6 +306,9 @@ bool disarmForCalibrationChange() {
         // Если ноль не подтверждён, запрещаем повторный ARM до новой полной калибровки.
         dacDevicesReady = false;
         calibrationChangesPending = true;
+        if (!writePersistentCalibrationLock(true)) {
+            Serial.println("ПРЕДУПРЕЖДЕНИЕ: не удалось записать блокировку DAC в NVS.");
+        }
         radioCalibration.invalidate();
         Serial.println("ОШИБКА: DAC не подтвердили ноль. Радиоуправление заблокировано; проверьте I2C/DAC.");
         return false;
@@ -319,7 +365,9 @@ bool captureNeutralCenters() {
     if (!disarmForCalibrationChange()) {
         return false;
     }
-    calibrationChangesPending = true;
+    if (!markCalibrationChangesPending()) {
+        return false;
+    }
     radioCalibration.invalidate();
 
     constexpr uint32_t SAMPLE_INTERVAL_MS = 20;
@@ -710,6 +758,33 @@ void handleCommand(const char* rawCommand) {
             return;
         }
 
+        if (command == "dac auto") {
+            // Сначала отключаем все приводы и только затем снимаем ручной override.
+            forceBts7960Safe();
+            relayController.forceInactive();
+            driveController.reset();
+            brushController.reset();
+            actuatorController.reset();
+            radioSafety.reset();
+
+            const bool initialized = initializeDacDevices();
+            const bool allZeroed = writeAllDacsZero();
+            dacDevicesReady = initialized && allZeroed;
+            if (dacDevicesReady) {
+                manualDacOverride = false;
+                radioDacWasEnabled = false;
+                radioSafety.reset();
+                Serial.println("Автоматический режим DAC включён. Повторное разрешение только после нейтрали 250 мс.");
+            } else {
+                manualDacOverride = true;
+                calibrationChangesPending = true;
+                writePersistentCalibrationLock(true);
+                radioCalibration.invalidate();
+                Serial.println("Автоматический режим не включён: DAC не подтвердили ноль; все выходы остаются заблокированы.");
+            }
+            return;
+        }
+
         // DAC-команды переведены в ручной тестовый режим.
         // Сначала снять радиоуправление и обнулить все каналы, затем задать тестовый код.
         if (!disarmForCalibrationChange()) {
@@ -717,11 +792,15 @@ void handleCommand(const char* rawCommand) {
             return;
         }
         manualDacOverride = true;
-        dacDevicesReady = initializeDacDevices();
-        if (!dacDevicesReady || !writeAllDacsZero()) {
-            manualDacOverride = false;
-            dacDevicesReady = false;
-            Serial.println("Тест DAC остановлен: проверьте наличие всех трёх MCP4725 и шины I2C.");
+        const bool initialized = initializeDacDevices();
+        const bool allZeroed = writeAllDacsZero();
+        dacDevicesReady = initialized && allZeroed;
+        if (!dacDevicesReady) {
+            // Не отпускать глобальную блокировку при неполной инициализации или ошибке нуля.
+            calibrationChangesPending = true;
+            writePersistentCalibrationLock(true);
+            radioCalibration.invalidate();
+            Serial.println("Тест DAC остановлен: DAC не подтвердили ноль; все выходы остаются заблокированы.");
             return;
         }
 
@@ -729,15 +808,6 @@ void handleCommand(const char* rawCommand) {
             const bool ok = writeAllDacsZero();
             Serial.println(ok ? "Все DAC установлены в ноль; ручной режим активен."
                               : "Ошибка записи нуля в один или несколько DAC.");
-            return;
-        }
-
-        if (command == "dac auto") {
-            manualDacOverride = false;
-            dacDevicesReady = initializeDacDevices() && writeAllDacsZero();
-            Serial.println(dacDevicesReady
-                               ? "Автоматическое управление DAC от CH1-CH3 включено. Повторный ARM после нейтрали 250 мс."
-                               : "Автоматический режим не включён: проверьте все три MCP4725.");
             return;
         }
 
@@ -777,11 +847,13 @@ void handleCommand(const char* rawCommand) {
             Serial.println("Сбор диапазонов запрещён: DAC не подтвердили ноль.");
             return;
         }
+        if (!markCalibrationChangesPending()) {
+            return;
+        }
         if (!radioCalibration.beginRangeCapture()) {
             Serial.println("Сначала выполните успешную команду cal center.");
             return;
         }
-        calibrationChangesPending = true;
         lastRangeNoticeMs = millis();
         Serial.println("Сбор диапазонов начат. Медленно переместите CH1-CH4 до обоих крайних положений.");
         Serial.println("Когда все четыре канала прошли полный ход, отправьте: cal range stop");
@@ -793,7 +865,9 @@ void handleCommand(const char* rawCommand) {
             Serial.println("Проверка диапазона остановлена: DAC не подтвердили ноль; калибровка заблокирована.");
             return;
         }
-        calibrationChangesPending = true;
+        if (!markCalibrationChangesPending()) {
+            return;
+        }
         if (radioCalibration.finishRangeCapture()) {
             Serial.println("Диапазоны проверены. Выполните cal status, затем cal save.");
         } else {
@@ -810,9 +884,11 @@ void handleCommand(const char* rawCommand) {
             Serial.println("Сохранение отменено: DAC не подтвердили ноль, калибровка заблокирована.");
             return;
         }
-        if (radioCalibration.save()) {
-            calibrationChangesPending = false;
-            Serial.println("Калибровка сохранена во внутреннюю память ESP32 (NVS).");
+        if (!markCalibrationChangesPending()) {
+            return;
+        }
+        if (radioCalibration.save() && clearCalibrationChangesPending()) {
+            Serial.println("Калибровка сохранена во внутреннюю память ESP32 (NVS); блокировка снята.");
         } else {
             Serial.println("ОШИБКА: калибровка не готова или запись в NVS не удалась. Выполните cal status.");
         }
@@ -821,8 +897,10 @@ void handleCommand(const char* rawCommand) {
 
     if (command == "cal reset") {
         disarmForCalibrationChange();
+        if (!markCalibrationChangesPending()) {
+            return;
+        }
         const bool nvsCleared = radioCalibration.reset();
-        calibrationChangesPending = true;
         if (nvsCleared) {
             Serial.println("Калибровка удалена из NVS и из оперативной памяти.");
         } else {
@@ -842,9 +920,11 @@ void handleCommand(const char* rawCommand) {
                 Serial.println("Изменение отменено: DAC не подтвердили ноль.");
                 return;
             }
+            if (!markCalibrationChangesPending()) {
+                return;
+            }
             if (radioCalibration.setDeadband(
                     static_cast<uint8_t>(channelNumber - 1), deadband)) {
-                calibrationChangesPending = true;
                 Serial.println("Мёртвая зона изменена. Для сохранения выполните cal save.");
             } else {
                 Serial.println(channelNumber == 3
@@ -867,10 +947,12 @@ void handleCommand(const char* rawCommand) {
                     Serial.println("Изменение отменено: DAC не подтвердили ноль.");
                     return;
                 }
+                if (!markCalibrationChangesPending()) {
+                    return;
+                }
                 const bool inverted = (state == "on" || state == "1");
                 radioCalibration.setInverted(
                     static_cast<uint8_t>(channelNumber - 1), inverted);
-                calibrationChangesPending = true;
                 Serial.print("Инверсия ");
                 Serial.print(inverted ? "включена" : "выключена");
                 Serial.println(". Для сохранения выполните cal save.");
@@ -923,10 +1005,21 @@ void setup() {
     // нулевой код в volatile DAC register. EEPROM микросхем не изменяется.
     zeroAllDacsAtStartup();
 
-    if (radioCalibration.load()) {
+    bool persistentCalibrationLock = false;
+    const bool persistentLockRead = readPersistentCalibrationLock(persistentCalibrationLock);
+    if (!persistentLockRead || persistentCalibrationLock) {
+        calibrationChangesPending = true;
+        radioCalibration.invalidate();
+        if (!persistentLockRead) {
+            writePersistentCalibrationLock(true);
+            Serial.println("ОШИБКА чтения статуса калибровки в NVS. Работа заблокирована по безопасному режиму.");
+        } else {
+            Serial.println("Незавершённая калибровка обнаружена после перезапуска. Старый профиль не активирован.");
+        }
+    } else if (radioCalibration.load()) {
         Serial.println("Сохранённая калибровка загружена из NVS.");
     } else {
-        Serial.println("Калибровка не найдена. Каналы отображаются как UNCAL.");
+        Serial.println("Калибровка не найдена или недействительна. Каналы отображаются как UNCAL.");
     }
 
     Serial.println();
@@ -1096,9 +1189,12 @@ void processWebCalibrationCommands() {
                 message = "Ошибка: DAC не подтвердили ноль. Проверка и управление заблокированы.";
                 break;
             }
+            if (!markCalibrationChangesPending()) {
+                message = "Не удалось сохранить блокировку в NVS. Операция отменена.";
+                break;
+            }
             if (radioCalibration.beginRangeCapture()) {
                 lastRangeNoticeMs = millis();
-                calibrationChangesPending = true;
                 success = true;
                 message = "Сбор диапазонов начат. Проведите каждый канал через оба крайних положения.";
             } else {
@@ -1111,7 +1207,10 @@ void processWebCalibrationCommands() {
                 message = "Ошибка: DAC не подтвердили ноль. Диапазоны не приняты.";
                 break;
             }
-            calibrationChangesPending = true;
+            if (!markCalibrationChangesPending()) {
+                message = "Не удалось сохранить блокировку в NVS. Диапазоны не приняты.";
+                break;
+            }
             success = radioCalibration.finishRangeCapture();
             message = success
                 ? "Диапазоны проверены. Проверьте значения и сохраните калибровку."
@@ -1123,17 +1222,28 @@ void processWebCalibrationCommands() {
                 message = "Ошибка: DAC не подтвердили ноль. Калибровка не сохранена.";
                 break;
             }
-            success = radioCalibration.save();
-            if (success) calibrationChangesPending = false;
+            if (!markCalibrationChangesPending()) {
+                message = "Не удалось сохранить блокировку в NVS. Калибровка не сохранена.";
+                break;
+            }
+            if (!radioCalibration.save()) {
+                success = false;
+                message = "Не удалось сохранить: калибровка не готова или ошибка записи NVS.";
+                break;
+            }
+            success = clearCalibrationChangesPending();
             message = success
-                ? "Калибровка сохранена во внутреннюю память ESP32."
-                : "Не удалось сохранить: калибровка не готова или ошибка записи NVS.";
+                ? "Калибровка сохранена. Блокировка снята после записи профиля и проверки NVS."
+                : "Профиль записан, но блокировка осталась. Повторите сохранение.";
             break;
 
         case WebCalibrationCommandType::RESET: {
             disarmForCalibrationChange();
+            if (!markCalibrationChangesPending()) {
+                message = "Не удалось сохранить блокировку в NVS. Сброс отменён.";
+                break;
+            }
             const bool nvsCleared = radioCalibration.reset();
-            calibrationChangesPending = true;
             success = nvsCleared;
             message = nvsCleared
                 ? "Калибровка удалена из NVS и оперативной памяти."
@@ -1154,11 +1264,14 @@ void processWebCalibrationCommands() {
                 message = "Параметры не изменены: DAC не подтвердили ноль.";
                 break;
             }
+            if (!markCalibrationChangesPending()) {
+                message = "Не удалось сохранить блокировку в NVS. Параметры не изменены.";
+                break;
+            }
             if (radioCalibration.setDeadband(
                     static_cast<uint8_t>(command.channel - 1U), command.deadband)) {
                 success = radioCalibration.setInverted(
                     static_cast<uint8_t>(command.channel - 1U), command.inverted);
-                if (success) calibrationChangesPending = true;
                 message = success
                     ? "Параметры канала применены. Нажмите «Сохранить калибровку» для записи в NVS."
                     : "Не удалось применить инверсию канала.";
@@ -1205,7 +1318,8 @@ void loop() {
         steering.value, throttle.value, brushInput.value, actuatorInput.value,
         allCalibratedInputsValid, radioCalibration.isReady(), nowMs);
 
-    const bool globalPermit = safetyStatus.armed && !calibrationChangesPending;
+    const bool globalPermit =
+        safetyStatus.armed && !calibrationChangesPending && !manualDacOverride;
 
     // Публикуем только диагностический снимок для веб-панели 20 раз в секунду.
     // HTTP-задача читает копию снимка и не обращается к объектам управления.
