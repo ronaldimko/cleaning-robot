@@ -60,6 +60,10 @@ uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 uint32_t lastWebTelemetryMs = 0;
 bool calibrationChangesPending = false;
+// Отдельная блокировка силовых выходов при ошибке подтверждения нуля DAC.
+// Она не инвалидирует сохранённые MIN/CENTER/MAX радиоканалов.
+bool outputFaultLock = false;
+char axisSettingsSuccessMessage[192] = {0};
 bool webServiceEnabled = false;
 
 // Перемычка замыкает GPIO14 на GND. Требуем пять одинаковых чтений,
@@ -101,6 +105,26 @@ bool readPersistentCalibrationLock(bool& locked) {
         return false;
     }
     locked = preferences.getBool("calLock", false);
+    preferences.end();
+    return true;
+}
+
+bool writePersistentOutputFaultLock(bool locked) {
+    Preferences preferences;
+    if (!preferences.begin("radioSafe", false)) {
+        return false;
+    }
+    const bool success = preferences.putBool("outputLock", locked) > 0;
+    preferences.end();
+    return success;
+}
+
+bool readPersistentOutputFaultLock(bool& locked) {
+    Preferences preferences;
+    if (!preferences.begin("radioSafe", false)) {
+        return false;
+    }
+    locked = preferences.getBool("outputLock", false);
     preferences.end();
     return true;
 }
@@ -332,6 +356,32 @@ bool disarmForCalibrationChange() {
         }
         radioCalibration.invalidate();
         Serial.println("ОШИБКА: DAC не подтвердили ноль. Радиоуправление заблокировано; проверьте I2C/DAC.");
+        return false;
+    }
+    return true;
+}
+
+// Отдельная безопасная процедура для изменения Deadband/инверсии.
+// При ошибке DAC сохраняет профиль radioCal, но блокирует все силовые выходы
+// через отдельный outputLock до успешной проверки всех DAC при следующем старте.
+bool disarmForAxisParameterChange() {
+    manualDacOverride = false;
+    radioDacWasEnabled = false;
+
+    forceBts7960Safe();
+    relayController.forceInactive();
+    driveController.reset();
+    brushController.reset();
+    actuatorController.reset();
+    radioSafety.reset();
+
+    if (!writeAllDacsZero()) {
+        dacDevicesReady = false;
+        outputFaultLock = true;
+        if (!writePersistentOutputFaultLock(true)) {
+            Serial.println("ОШИБКА: не удалось сохранить блокировку силовых выходов в NVS.");
+        }
+        Serial.println("ОШИБКА: DAC не подтвердили ноль. Калибровка сохранена без изменений, все силовые выходы заблокированы.");
         return false;
     }
     return true;
@@ -1057,6 +1107,22 @@ void setup() {
     // нулевой код в volatile DAC register. EEPROM микросхем не изменяется.
     zeroAllDacsAtStartup();
 
+    bool persistentOutputLock = false;
+    const bool outputLockRead = readPersistentOutputFaultLock(persistentOutputLock);
+    if (!outputLockRead) {
+        outputFaultLock = true;
+        writePersistentOutputFaultLock(true);
+        Serial.println("ОШИБКА чтения блокировки DAC из NVS. Силовые выходы заблокированы.");
+    } else if (persistentOutputLock) {
+        if (dacDevicesReady && writePersistentOutputFaultLock(false)) {
+            outputFaultLock = false;
+            Serial.println("Стартовая проверка всех DAC успешна. Блокировка силовых выходов снята.");
+        } else {
+            outputFaultLock = true;
+            Serial.println("Силовые выходы заблокированы: DAC не подтвердили готовность и нулевые записи.");
+        }
+    }
+
     bool persistentCalibrationLock = false;
     const bool persistentLockRead = readPersistentCalibrationLock(persistentCalibrationLock);
     if (!persistentLockRead || persistentCalibrationLock) {
@@ -1323,7 +1389,7 @@ void processWebCalibrationCommands() {
             break;
         }
 
-        case WebCalibrationCommandType::SET_AXIS:
+        case WebCalibrationCommandType::SET_AXIS: {
             if (command.channel < 1 || command.channel > 4) {
                 message = "Неверный номер канала.";
                 break;
@@ -1332,27 +1398,55 @@ void processWebCalibrationCommands() {
                 message = "Сначала завершите калибровку всех четырёх каналов.";
                 break;
             }
-            if (!disarmForCalibrationChange()) {
-                message = "Параметры не изменены: DAC не подтвердили ноль.";
+            if (outputFaultLock) {
+                message = "Изменение запрещено: силовые выходы заблокированы из-за ошибки DAC. Проверьте I2C/DAC и перезапустите ESP32.";
+                break;
+            }
+            if (!disarmForAxisParameterChange()) {
+                message = "Параметры не изменены. Калибровка всех каналов сохранена; силовые выходы заблокированы из-за ошибки DAC.";
                 break;
             }
             if (!markCalibrationChangesPending()) {
-                message = "Не удалось сохранить блокировку в NVS. Параметры не изменены.";
+                message = "Не удалось сохранить блокировку изменения профиля в NVS. Параметры не изменены.";
                 break;
             }
-            if (radioCalibration.setDeadband(
-                    static_cast<uint8_t>(command.channel - 1U), command.deadband)) {
-                success = radioCalibration.setInverted(
-                    static_cast<uint8_t>(command.channel - 1U), command.inverted);
-                message = success
-                    ? "Параметры канала применены. Нажмите «Сохранить калибровку» для записи в NVS."
-                    : "Не удалось применить инверсию канала.";
-            } else {
-                message = command.channel == 3
-                    ? "Для CH3 допустима нейтральная зона 0.25–0.40."
-                    : "Для CH1, CH2 и CH4 допустима мёртвая зона 0.00–0.20.";
+
+            const uint8_t channelIndex = static_cast<uint8_t>(command.channel - 1U);
+            const AxisCalibration previousAxis = radioCalibration.getAxis(channelIndex);
+            const bool deadbandApplied = radioCalibration.setDeadband(channelIndex, command.deadband);
+            const bool inversionApplied = deadbandApplied &&
+                radioCalibration.setInverted(channelIndex, command.inverted);
+
+            if (!deadbandApplied || !inversionApplied) {
+                // Откатываем только выбранный канал; остальные три оси не трогаем.
+                radioCalibration.setDeadband(channelIndex, previousAxis.deadband);
+                radioCalibration.setInverted(channelIndex, previousAxis.inverted);
+                if (radioCalibration.save() && clearCalibrationChangesPending()) {
+                    message = "Недопустимые настройки. Прежние параметры канала восстановлены и сохранены; остальные каналы не изменены.";
+                } else {
+                    message = "Исходный профиль восстановлен в RAM, но NVS не подтвердила запись. Не выключайте ESP32; повторите «Сохранить калибровку».";
+                }
+                break;
             }
+
+            // Сохраняем полный профиль: изменились только параметры выбранного канала,
+            // MIN/CENTER/MAX и все параметры остальных трёх каналов остаются прежними.
+            if (!radioCalibration.save()) {
+                message = "Параметры применены в RAM, но запись NVS не подтверждена. Не выключайте ESP32; повторите «Сохранить калибровку».";
+                break;
+            }
+            if (!clearCalibrationChangesPending()) {
+                message = "Профиль записан, но NVS не подтвердила снятие блокировки. Повторите «Сохранить калибровку».";
+                break;
+            }
+
+            success = true;
+            snprintf(axisSettingsSuccessMessage, sizeof(axisSettingsSuccessMessage),
+                     "CH%u: параметры применены и сохранены. MIN/CENTER/MAX всех каналов сохранены. Для повторного ARM удерживайте органы управления в нейтрали 250 мс.",
+                     static_cast<unsigned int>(command.channel));
+            message = axisSettingsSuccessMessage;
             break;
+        }
     }
 
     Serial.printf("[WEB CAL] request=%lu result=%s: %s\n",
@@ -1391,7 +1485,8 @@ void loop() {
         allCalibratedInputsValid, radioCalibration.isReady(), nowMs);
 
     const bool globalPermit =
-        safetyStatus.armed && !calibrationChangesPending && !manualDacOverride;
+        safetyStatus.armed && !calibrationChangesPending &&
+        !manualDacOverride && !outputFaultLock;
 
     // Публикуем только диагностический снимок для веб-панели 20 раз в секунду.
     // HTTP-задача читает копию снимка и не обращается к объектам управления.
