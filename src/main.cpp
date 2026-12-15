@@ -63,7 +63,6 @@ bool calibrationChangesPending = false;
 // Отдельная блокировка силовых выходов при ошибке подтверждения нуля DAC.
 // Она не инвалидирует сохранённые MIN/CENTER/MAX радиоканалов.
 bool outputFaultLock = false;
-char axisSettingsSuccessMessage[192] = {0};
 bool webServiceEnabled = false;
 
 // Перемычка замыкает GPIO14 на GND. Требуем пять одинаковых чтений,
@@ -1399,15 +1398,15 @@ void processWebCalibrationCommands() {
                 break;
             }
             if (outputFaultLock) {
-                message = "Изменение запрещено: силовые выходы заблокированы из-за ошибки DAC. Проверьте I2C/DAC и перезапустите ESP32.";
+                message = "Выходы заблокированы из-за ошибки DAC. Проверьте I2C.";
                 break;
             }
             if (!disarmForAxisParameterChange()) {
-                message = "Параметры не изменены. Калибровка всех каналов сохранена; силовые выходы заблокированы из-за ошибки DAC.";
+                message = "Ошибка DAC. Калибровка сохранена, выходы заблокированы.";
                 break;
             }
             if (!markCalibrationChangesPending()) {
-                message = "Не удалось сохранить блокировку изменения профиля в NVS. Параметры не изменены.";
+                message = "Ошибка записи блокировки NVS; параметры не менялись.";
                 break;
             }
 
@@ -1424,7 +1423,7 @@ void processWebCalibrationCommands() {
                 if (radioCalibration.save() && clearCalibrationChangesPending()) {
                     message = "Недопустимые настройки. Прежние параметры канала восстановлены и сохранены; остальные каналы не изменены.";
                 } else {
-                    message = "Исходный профиль восстановлен в RAM, но NVS не подтвердила запись. Не выключайте ESP32; повторите «Сохранить калибровку».";
+                    message = "Ошибка NVS. Повторите сохранение, питание не выключайте.";
                 }
                 break;
             }
@@ -1432,19 +1431,16 @@ void processWebCalibrationCommands() {
             // Сохраняем полный профиль: изменились только параметры выбранного канала,
             // MIN/CENTER/MAX и все параметры остальных трёх каналов остаются прежними.
             if (!radioCalibration.save()) {
-                message = "Параметры применены в RAM, но запись NVS не подтверждена. Не выключайте ESP32; повторите «Сохранить калибровку».";
+                message = "Ошибка NVS. Повторите сохранение, питание не выключайте.";
                 break;
             }
             if (!clearCalibrationChangesPending()) {
-                message = "Профиль записан, но NVS не подтвердила снятие блокировки. Повторите «Сохранить калибровку».";
+                message = "Профиль записан; повторите сохранение для снятия блокировки.";
                 break;
             }
 
             success = true;
-            snprintf(axisSettingsSuccessMessage, sizeof(axisSettingsSuccessMessage),
-                     "CH%u: параметры применены и сохранены. MIN/CENTER/MAX всех каналов сохранены. Для повторного ARM удерживайте органы управления в нейтрали 250 мс.",
-                     static_cast<unsigned int>(command.channel));
-            message = axisSettingsSuccessMessage;
+            message = "Настройки сохранены; остальные каналы не изменены.";
             break;
         }
     }
