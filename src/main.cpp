@@ -63,6 +63,8 @@ bool calibrationChangesPending = false;
 // Отдельная блокировка силовых выходов при ошибке подтверждения нуля DAC.
 // Она не инвалидирует сохранённые MIN/CENTER/MAX радиоканалов.
 bool outputFaultLock = false;
+bool outputFaultRecoveryPending = false;
+uint32_t outputFaultNeutralSinceMs = 0;
 bool webServiceEnabled = false;
 
 // Перемычка замыкает GPIO14 на GND. Требуем пять одинаковых чтений,
@@ -1113,13 +1115,13 @@ void setup() {
         writePersistentOutputFaultLock(true);
         Serial.println("ОШИБКА чтения блокировки DAC из NVS. Силовые выходы заблокированы.");
     } else if (persistentOutputLock) {
-        if (dacDevicesReady && writePersistentOutputFaultLock(false)) {
-            outputFaultLock = false;
-            Serial.println("Стартовая проверка всех DAC успешна. Блокировка силовых выходов снята.");
-        } else {
-            outputFaultLock = true;
-            Serial.println("Силовые выходы заблокированы: DAC не подтвердили готовность и нулевые записи.");
-        }
+        // Даже после восстановления DAC сначала требуем устойчивую нейтраль
+        // всех каналов, прежде чем снять аппаратно-программную блокировку.
+        outputFaultLock = true;
+        outputFaultRecoveryPending = dacDevicesReady;
+        Serial.println(dacDevicesReady
+            ? "DAC исправны. Для снятия блокировки удерживайте все органы управления в нейтрали 250 мс."
+            : "Силовые выходы заблокированы: DAC не подтвердили готовность и нулевые записи. Устраните ошибку и перезапустите ESP32.");
     }
 
     bool persistentCalibrationLock = false;
@@ -1479,6 +1481,25 @@ void loop() {
     const RadioSafetyStatus safetyStatus = radioSafety.update(
         steering.value, throttle.value, brushInput.value, actuatorInput.value,
         allCalibratedInputsValid, radioCalibration.isReady(), nowMs);
+
+    if (outputFaultRecoveryPending) {
+        if (dacDevicesReady && allCalibratedInputsValid && safetyStatus.neutral) {
+            if (outputFaultNeutralSinceMs == 0) {
+                outputFaultNeutralSinceMs = nowMs;
+            } else if (nowMs - outputFaultNeutralSinceMs >= Config::RADIO_ARM_NEUTRAL_HOLD_MS) {
+                if (writePersistentOutputFaultLock(false)) {
+                    outputFaultLock = false;
+                    outputFaultRecoveryPending = false;
+                    Serial.println("Устойчивая нейтраль подтверждена. Блокировка силовых выходов снята.");
+                } else {
+                    outputFaultRecoveryPending = false;
+                    Serial.println("ОШИБКА NVS: не удалось снять блокировку DAC. Перезапустите ESP32 после проверки памяти.");
+                }
+            }
+        } else {
+            outputFaultNeutralSinceMs = 0;
+        }
+    }
 
     const bool globalPermit =
         safetyStatus.armed && !calibrationChangesPending &&
