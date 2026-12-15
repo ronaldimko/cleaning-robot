@@ -16,10 +16,12 @@ constexpr uint32_t SERIAL_TELEMETRY_INTERVAL_MS = 1000;
 constexpr uint32_t DAC_UPDATE_INTERVAL_MS = 20;
 
 /* Дополнительные входы и выходы радиоуправления. */
-// Питание MCP4725 включается через SSR4 только после стартовой задержки.
+// SSR4 остаётся выключенным первые 2 секунды после старта платы,
+// затем включается и остаётся включённым до отключения/перезапуска.
+// Активный LOW: OFF = GPIO2 HIGH, ON = GPIO2 LOW.
 constexpr uint32_t MCP_POWER_RELAY_STARTUP_DELAY_MS = 2000;
 constexpr uint32_t MCP_POWER_SETTLE_DELAY_MS = 100;
-// SSR4: активный LOW. OFF = GPIO2 HIGH, ON = GPIO2 LOW.
+
 constexpr bool MCP_POWER_RELAY_ACTIVE_LOW = true;
 
 // Сервопривод: стандартный PWM 50 Гц, диапазон импульса 1000–2000 мкс.

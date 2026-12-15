@@ -84,6 +84,7 @@ void setMcpPowerRelay(bool enabled) {
     digitalWrite(Pins::MCP_POWER_RELAY, enabled ? activeLevel : inactiveLevel);
 }
 
+// При старте SSR4 должен быть выключен: для active-LOW подаём HIGH.
 void initializeMcpPowerRelay() {
     const uint8_t inactiveLevel =
         Config::MCP_POWER_RELAY_ACTIVE_LOW ? HIGH : LOW;
@@ -91,14 +92,16 @@ void initializeMcpPowerRelay() {
     pinMode(Pins::MCP_POWER_RELAY, OUTPUT);
 }
 
+// По истечении двух секунд включаем SSR4 и оставляем его активным.
+// Эта функция намеренно не выключает SSR4 по таймеру после включения.
 void enableMcpPowerAfterStartupDelay(uint32_t setupStartedAtMs) {
     const uint32_t elapsedMs = millis() - setupStartedAtMs;
     if (elapsedMs < Config::MCP_POWER_RELAY_STARTUP_DELAY_MS) {
         delay(Config::MCP_POWER_RELAY_STARTUP_DELAY_MS - elapsedMs);
     }
 
-    setMcpPowerRelay(true);
-    mcpPowerEnabled = true;
+    setMcpPowerRelay(true); // GPIO2 LOW: SSR4 включено.
+    mcpPowerEnabled = true; // Сохраняем включённое состояние на всё время работы.
     // Даём стабилизироваться питанию MCP4725 до первого обращения по I2C.
     delay(Config::MCP_POWER_SETTLE_DELAY_MS);
 }
