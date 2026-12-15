@@ -30,347 +30,154 @@ bool calibrationCommandBusy = false;
 bool calibrationCommandSuccess = false;
 char calibrationCommandMessage[112] = "Ожидание команды.";
 
-static const char INDEX_HTML[] PROGMEM = R"HTML(
-<!doctype html>
+static const char INDEX_HTML[] PROGMEM = R"HTML(<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101827">
-  <title>Гусеничная платформа — сервис</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0b1220;
-      --panel: #151f30;
-      --panel2: #1b2940;
-      --text: #eef4ff;
-      --muted: #9aabc2;
-      --line: #2d3b52;
-      --accent: #63a6ff;
-      --ok: #34d399;
-      --bad: #fb7185;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      padding: 24px 16px 40px;
-      background: radial-gradient(ellipse at top, #182943 0, var(--bg) 58%);
-      color: var(--text);
-      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
-    }
-    main { width: min(760px, 100%); margin: 0 auto; }
-    header { margin: 8px 0 22px; }
-    .eyebrow {
-      color: var(--accent);
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: .12em;
-      text-transform: uppercase;
-    }
-    h1 { margin: 7px 0 5px; font-size: clamp(25px, 6vw, 34px); line-height: 1.15; }
-    .subtitle { color: var(--muted); margin: 0; }
-    .card {
-      background: linear-gradient(145deg, var(--panel), #111b2a);
-      border: 1px solid var(--line);
-      border-radius: 18px;
-      padding: 19px;
-      margin: 13px 0;
-      box-shadow: 0 12px 30px rgba(0,0,0,.18);
-    }
-    .card h2 { margin: 0 0 15px; font-size: 17px; }
-    .statusline { display: flex; align-items: center; gap: 10px; }
-    .dot {
-      width: 10px; height: 10px; border-radius: 50%;
-      background: var(--muted); box-shadow: 0 0 0 5px rgba(154,171,194,.10);
-      flex: 0 0 auto;
-    }
-    .dot.ok { background: var(--ok); box-shadow: 0 0 0 5px rgba(52,211,153,.12); }
-    .dot.bad { background: var(--bad); box-shadow: 0 0 0 5px rgba(251,113,133,.12); }
-    .status-title { font-weight: 700; }
-    .muted { color: var(--muted); font-size: 13px; }
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
-    .metric { background: var(--panel2); border: 1px solid var(--line); border-radius: 13px; padding: 13px; min-width: 0; }
-    .metric-label { color: var(--muted); font-size: 12px; }
-    .metric-value { margin-top: 4px; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
-    .notice {
-      border-left: 3px solid var(--accent);
-      background: rgba(99,166,255,.08);
-      border-radius: 8px;
-      padding: 12px 14px;
-      color: #d8e7ff;
-      font-size: 14px;
-    }
-    .channel {
-      background: var(--panel2);
-      border: 1px solid var(--line);
-      border-radius: 13px;
-      padding: 13px;
-      min-width: 0;
-    }
-    .channel-head, .channel-data {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .channel-name { font-weight: 700; font-size: 14px; }
-    .pill {
-      border-radius: 999px;
-      padding: 3px 8px;
-      background: rgba(154,171,194,.12);
-      color: var(--muted);
-      font-size: 11px;
-      white-space: nowrap;
-    }
-    .pill.ok { background: rgba(52,211,153,.12); color: var(--ok); }
-    .pill.bad { background: rgba(251,113,133,.12); color: var(--bad); }
-    .channel-data { margin-top: 9px; font-size: 12px; color: var(--muted); }
-    .channel-data strong { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
-    .axis-track {
-      position: relative;
-      height: 9px;
-      margin: 13px 0 7px;
-      background: #26354b;
-      border-radius: 99px;
-      overflow: hidden;
-    }
-    .axis-center {
-      position: absolute;
-      z-index: 2;
-      left: 50%;
-      top: 0;
-      bottom: 0;
-      width: 2px;
-      background: #d5e3f5;
-      opacity: .8;
-    }
-    .axis-fill {
-      position: absolute;
-      left: 50%;
-      top: 0;
-      bottom: 0;
-      width: 0;
-      background: var(--accent);
-      border-radius: 99px;
-    }
-    .channel-value {
-      font-size: 18px;
-      font-weight: 750;
-      font-variant-numeric: tabular-nums;
-    }
-    .state-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
-    .state-box { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 11px; }
-    .button-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-top: 10px; }
-    .btn {
-      width: 100%; border: 1px solid var(--line); border-radius: 11px; padding: 11px 12px;
-      background: var(--panel2); color: var(--text); font: inherit; font-size: 13px; font-weight: 700;
-      cursor: pointer; min-height: 43px;
-    }
-    .btn.primary { background: #24518a; border-color: #3c78bd; }
-    .btn.danger { background: rgba(251,113,133,.10); border-color: rgba(251,113,133,.35); color: #ffc2cc; }
-    .btn:disabled { opacity: .42; cursor: not-allowed; }
-    .cal-message {
-      padding: 11px 12px; margin-top: 12px; border-radius: 10px;
-      background: var(--panel2); color: var(--muted); font-size: 13px;
-    }
-    .cal-message.ok { color: var(--ok); }
-    .cal-message.bad { color: var(--bad); }
-    .axis-settings { margin-top: 12px; display: grid; grid-template-columns: 1fr; gap: 9px; }
-    .axis-setting {
-      display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 8px;
-      background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 11px;
-    }
-    .axis-caption { min-width: 0; }
-    .axis-range { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
-    .axis-input {
-      width: 72px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px;
-      background: #0e1828; color: var(--text); padding: 5px 7px; font: inherit; font-size: 13px;
-    }
-    .axis-check { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; }
-    .axis-apply { grid-column: 1 / -1; }
-    footer { color: var(--muted); font-size: 12px; text-align: center; padding: 14px 8px; }
-    @media (max-width: 420px) {
-      body { padding: 17px 12px 30px; }
-      .card { padding: 15px; }
-      .grid { gap: 8px; }
-      .metric { padding: 11px; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#061426">
+<title>ООО БИД — Гусеничная платформа</title>
+<style>
+:root{color-scheme:dark;--bg:#06111f;--panel:#0c2035;--panel2:#102943;--line:#234969;--text:#edf6ff;--muted:#9bb6ce;--dim:#6e8ca8;--blue:#168cff;--cyan:#13c9ed;--green:#27df81;--orange:#ffad36;--purple:#b47aff;--red:#ff647c;--radius:18px;--shadow:0 16px 42px rgba(0,0,0,.26)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;min-height:100vh;min-height:100dvh;background:radial-gradient(ellipse at 75% -10%,rgba(15,110,190,.23),transparent 42%),radial-gradient(ellipse at 0% 95%,rgba(0,173,236,.09),transparent 32%),var(--bg);color:var(--text);font:15px/1.5 Inter,"Segoe UI",Roboto,Arial,sans-serif}
+button,input{font:inherit}button,a,input{-webkit-tap-highlight-color:transparent}a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.topbar{min-height:88px;display:flex;align-items:center;gap:22px;padding:13px clamp(16px,3vw,40px);border-bottom:1px solid rgba(55,121,171,.45);background:linear-gradient(100deg,rgba(8,31,55,.98),rgba(4,17,33,.98));box-shadow:0 8px 28px rgba(0,0,0,.2)}
+.brand{display:flex;align-items:center;gap:12px;min-width:max-content}.brand-mark{width:46px;height:46px;display:grid;place-items:center;border-radius:14px;color:#fff;font-size:25px;font-weight:850;background:linear-gradient(145deg,#168cff,#0753a8);box-shadow:0 0 24px rgba(22,140,255,.24)}
+.brand-name{font-size:clamp(19px,2vw,26px);font-weight:850;letter-spacing:.035em;white-space:nowrap}.brand-rule{width:1px;min-height:42px;align-self:stretch;background:#326184}
+.product-title{min-width:0}.product-title h1{margin:0;font-size:clamp(19px,2vw,26px);line-height:1.2;letter-spacing:-.025em}.product-title p{margin:5px 0 0;color:var(--muted);font-size:13px}
+.topbar-spacer{flex:1}.topbar-device{display:flex;align-items:center;gap:9px;padding:8px 12px;border:1px solid rgba(94,153,197,.4);border-radius:12px;color:#d5e9fb;background:rgba(13,43,70,.65);font-size:12px;white-space:nowrap}
+.device-icon{color:var(--cyan);font-size:19px}.version{padding:7px 10px;border:1px solid #315d80;border-radius:10px;color:#b8d6ef;font-size:11px;white-space:nowrap}
+.app-layout{width:min(1840px,100%);margin:0 auto;padding:20px clamp(12px,2vw,30px) 30px;display:grid;grid-template-columns:200px minmax(0,1fr);align-items:start;gap:18px}
+.sidebar{position:sticky;top:14px;display:flex;flex-direction:column;gap:7px;padding:8px;border:1px solid rgba(45,100,145,.45);border-radius:18px;background:linear-gradient(180deg,rgba(9,29,49,.94),rgba(5,20,36,.96));box-shadow:var(--shadow)}
+.nav-link{display:flex;align-items:center;gap:11px;min-height:46px;padding:10px 12px;border-radius:11px;color:#a9c3d9;font-size:13px;font-weight:700}.nav-link:hover{color:white;background:rgba(32,116,181,.16)}
+.nav-link.active{color:white;background:linear-gradient(100deg,#087de2,#07519c);box-shadow:0 7px 20px rgba(0,111,218,.24)}.nav-icon{width:22px;text-align:center;color:#57bfff;font-size:18px}.nav-link.active .nav-icon{color:white}
+.sidebar-note{margin-top:12px;padding:12px;border-top:1px solid rgba(55,111,153,.35);color:var(--dim);font-size:10px}
+.main-content{min-width:0;display:flex;flex-direction:column;gap:16px}.panel{min-width:0;border:1px solid rgba(52,105,148,.56);border-radius:var(--radius);background:linear-gradient(145deg,rgba(13,35,57,.97),rgba(7,23,40,.99));box-shadow:var(--shadow)}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 18px 12px;border-bottom:1px solid rgba(57,105,144,.27)}.panel-head h2{margin:0;font-size:17px;font-weight:780;letter-spacing:-.02em}.panel-kicker{color:var(--dim);font-size:10px}
+.status-strip{display:grid;grid-template-columns:minmax(200px,1.2fr) minmax(145px,.8fr) minmax(155px,.8fr);align-items:center;gap:0;padding:12px 16px;background:linear-gradient(110deg,rgba(9,34,56,.98),rgba(7,26,45,.98))}
+.status-main,.status-cell{display:flex;align-items:center;gap:10px;min-width:0}.status-cell{padding-left:17px;margin-left:14px;border-left:1px solid rgba(67,119,158,.45);color:var(--muted);font-size:12px}.status-cell strong{color:#eef7ff;font-weight:700}
+.status-dot{width:11px;height:11px;border-radius:50%;flex:0 0 auto;background:#6c8295;box-shadow:0 0 0 5px rgba(108,130,149,.1)}.status-dot.ok{background:var(--green);box-shadow:0 0 0 5px rgba(39,223,129,.12),0 0 15px rgba(39,223,129,.35)}.status-dot.bad{background:var(--red);box-shadow:0 0 0 5px rgba(255,100,124,.12)}
+.status-title{color:#f5faff;font-weight:780;font-size:13px}.status-hint{color:var(--muted);font-size:10px}.status-symbol{color:var(--cyan);font-size:18px}
+.channels-panel{padding:16px}.section-title-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 2px 12px}.section-title-row h2{margin:0;font-size:17px}.section-title-row span{color:var(--dim);font-size:10px}
+.channel-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}.channel-card{--channel-color:var(--cyan);min-width:0;padding:14px;border:1px solid rgba(19,201,237,.5);border-radius:15px;background:radial-gradient(circle at 100% 0%,rgba(19,201,237,.1),transparent 42%),linear-gradient(145deg,#102b46,#091b2e);box-shadow:inset 0 1px rgba(255,255,255,.035),0 8px 20px rgba(0,0,0,.16)}
+.channel-card.ch1{--channel-color:#14c7ed;border-color:rgba(20,199,237,.48)}.channel-card.ch2{--channel-color:#31dd83;border-color:rgba(49,221,131,.42);background:radial-gradient(circle at 100% 0%,rgba(49,221,131,.1),transparent 42%),linear-gradient(145deg,#102b3b,#091b2e)}
+.channel-card.ch3{--channel-color:#ffad36;border-color:rgba(255,173,54,.42);background:radial-gradient(circle at 100% 0%,rgba(255,173,54,.1),transparent 42%),linear-gradient(145deg,#302a27,#0b1b2b)}
+.channel-card.ch4{--channel-color:#b47aff;border-color:rgba(180,122,255,.42);background:radial-gradient(circle at 100% 0%,rgba(180,122,255,.1),transparent 42%),linear-gradient(145deg,#28243d,#091b2e)}
+.channel-top{display:flex;align-items:flex-start;justify-content:space-between;gap:7px}.channel-label{display:flex;align-items:center;gap:8px;min-width:0}
+.channel-symbol{width:35px;height:35px;display:grid;place-items:center;flex:0 0 auto;border-radius:10px;background:rgba(19,201,237,.12);color:var(--channel-color);font-size:20px;font-weight:850}
+.channel-name{color:#f2f8ff;font-size:14px;font-weight:850}.channel-function{color:var(--muted);font-size:10px}
+.pill{padding:4px 7px;border-radius:99px;white-space:nowrap;color:var(--muted);background:rgba(143,173,198,.12);font-size:9px}.pill.ok{color:#6df0a9;background:rgba(39,223,129,.13)}.pill.bad{color:#ff9aaa;background:rgba(255,100,124,.13)}
+.pulse-block{margin-top:11px;display:flex;align-items:baseline;justify-content:space-between;gap:7px}.metric-label{color:var(--dim);font-size:10px}.pulse-value{color:white;font-size:22px;font-weight:850;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.axis-track{position:relative;height:9px;margin:12px 0 7px;background:#203d59;border:1px solid rgba(111,155,190,.18);border-radius:99px;overflow:visible}.axis-center{position:absolute;z-index:2;top:-4px;bottom:-4px;left:50%;width:2px;border-radius:3px;background:#eaf7ff;box-shadow:0 0 8px rgba(255,255,255,.55)}
+.axis-fill{position:absolute;left:50%;top:0;bottom:0;width:0;background:var(--channel-color);border-radius:99px;box-shadow:0 0 9px rgba(19,201,237,.3)}.range-labels{display:flex;justify-content:space-between;color:#8daac3;font-size:9px}
+.command-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:9px}.channel-value{color:var(--channel-color);font-size:13px;font-weight:850;font-variant-numeric:tabular-nums}
+.channel-age{margin-top:8px;padding-top:8px;border-top:1px solid rgba(76,124,164,.25);color:var(--dim);font-size:9px}.channel-age strong{color:#c1d7e9;font-weight:700}
+.work-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,.85fr);align-items:stretch;gap:15px}.calibration-panel{padding:0;overflow:hidden}
+.calibration-intro{margin:13px 16px 11px;padding:10px 12px;border-left:3px solid var(--cyan);border-radius:9px;background:rgba(20,140,212,.09);color:#bdd5e9;font-size:11px}
+.calibration-list{padding:0 13px 14px;display:flex;flex-direction:column;gap:8px}
+.axis-setting{display:grid;grid-template-columns:minmax(100px,1.1fr) repeat(3,minmax(55px,.62fr)) minmax(88px,.9fr) minmax(102px,1fr);align-items:center;gap:7px;padding:9px;border:1px solid rgba(55,103,143,.42);border-radius:12px;background:rgba(12,34,56,.78)}
+.axis-caption{min-width:0}.axis-caption .channel-name{font-size:12px}.axis-range{color:var(--dim);font-size:9px;margin-top:3px}
+.axis-value,.deadband-field{min-width:0;display:flex;flex-direction:column;gap:3px}.axis-value span,.deadband-field span{color:var(--dim);font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+.axis-value strong{display:block;padding:7px 5px;text-align:center;border:1px solid #294d6b;border-radius:8px;background:#081a2b;color:#e8f5ff;font-size:11px;font-weight:750;font-variant-numeric:tabular-nums}
+.axis-input{width:100%;min-height:34px;padding:5px 7px;border:1px solid #315777;border-radius:8px;background:#081a2b;color:#f4f9ff;font-size:12px}
+.axis-actions{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:5px}.axis-check{display:flex;align-items:center;justify-content:center;gap:6px;color:#b5cde1;font-size:10px;white-space:nowrap}.axis-check input{accent-color:var(--blue);width:16px;height:16px}
+.axis-apply{border:1px solid #296da6;border-radius:8px;padding:6px 7px;color:#d9efff;background:rgba(10,104,184,.24);font-size:10px;font-weight:800;cursor:pointer}.axis-apply:hover:not(:disabled){background:rgba(10,128,222,.4)}.axis-apply:disabled{opacity:.38;cursor:not-allowed}
+.actions-panel{padding:0 14px 14px}.actions-panel .panel-head{margin:0 -14px 12px}.button-row{display:flex;flex-direction:column;gap:8px}
+.action-button{width:100%;min-height:49px;display:flex;align-items:center;justify-content:flex-start;gap:11px;padding:11px 13px;border:1px solid #28577b;border-radius:11px;color:#f3f9ff;background:linear-gradient(110deg,#123c60,#0c2946);font-size:12px;font-weight:800;text-align:left;cursor:pointer;transition:transform .12s ease,filter .12s ease}
+.action-button:hover:not(:disabled){filter:brightness(1.16);transform:translateY(-1px)}.action-button.primary{background:linear-gradient(110deg,#087bdb,#0755a6);border-color:#168de7}.action-button.success{background:linear-gradient(110deg,#087d46,#075b37);border-color:#15bb6b}.action-button.danger{background:rgba(124,34,54,.25);border-color:#773d50}.action-button:disabled{opacity:.38;cursor:not-allowed}
+.action-icon{width:25px;text-align:center;font-size:20px}.cal-message{margin-top:11px;padding:10px;border:1px solid rgba(57,107,148,.4);border-radius:9px;background:rgba(5,20,34,.72);color:var(--muted);font-size:10px;overflow-wrap:anywhere}
+.cal-message.ok{color:#69e9a4;border-color:rgba(39,223,129,.35)}.cal-message.bad{color:#ff9aaa;border-color:rgba(255,100,124,.35)}
+.state-mini-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:9px}.state-box{min-width:0;padding:8px;border:1px solid rgba(55,103,143,.4);border-radius:9px;background:rgba(10,29,48,.8)}
+.state-box .metric-label{display:block;font-size:9px}.state-box .metric-value{margin-top:3px;font-size:11px;font-weight:800;overflow-wrap:anywhere}
+.system-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;padding:13px 16px 15px}.system-metric{min-width:0;padding:11px;border:1px solid rgba(55,103,143,.4);border-radius:11px;background:rgba(10,29,48,.8)}
+.system-metric .metric-label{font-size:9px}.system-metric .metric-value{margin-top:4px;font-size:13px;font-weight:800;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.system-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:9px;padding:10px 16px;border-top:1px solid rgba(55,103,143,.32);color:var(--muted);font-size:10px}.system-footer strong{color:#e4f3ff}
+footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
+
+@media(max-width:1280px){.app-layout{grid-template-columns:170px minmax(0,1fr);gap:13px;padding-inline:13px}.channel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.work-grid{grid-template-columns:minmax(0,1.35fr) minmax(235px,.85fr)}.axis-setting{grid-template-columns:minmax(95px,1.1fr) repeat(3,minmax(50px,.58fr)) minmax(82px,.85fr) minmax(95px,.9fr);gap:5px;padding:7px}}
+@media(max-width:980px){.topbar{min-height:76px;gap:13px}.topbar-device{display:none}.app-layout{display:block;padding-top:12px}.sidebar{position:static;flex-direction:row;overflow-x:auto;margin-bottom:13px;padding:6px;gap:5px;scrollbar-width:thin}.nav-link{flex:1 0 auto;justify-content:center;min-height:42px;padding:8px 12px}.sidebar-note{display:none}.work-grid{grid-template-columns:1fr}.actions-panel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.actions-panel .panel-head{grid-column:1/-1;margin-bottom:0}.actions-panel .cal-message,.actions-panel .state-mini-grid{grid-column:1/-1}.system-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.topbar{align-items:flex-start;flex-wrap:wrap;padding:12px 14px}.brand{gap:8px}.brand-mark{width:39px;height:39px;border-radius:11px;font-size:21px}.brand-name{font-size:18px}.brand-rule{min-height:34px}.product-title h1{font-size:16px}.product-title p{font-size:10px}.version{margin-left:auto}.app-layout{padding:10px 9px 20px}.nav-link{font-size:11px;gap:5px;padding:8px 9px}.nav-icon{width:auto;font-size:15px}.main-content{gap:11px}.status-strip{grid-template-columns:1fr;gap:8px;padding:11px 13px}.status-cell{margin:0;padding:7px 0 0 21px;border-left:0;border-top:1px solid rgba(67,119,158,.3)}.channels-panel{padding:12px}.channel-grid{grid-template-columns:1fr;gap:8px}.channel-card{padding:12px}.work-grid{gap:11px}.panel-head{padding:13px 13px 10px}.panel-head h2,.section-title-row h2{font-size:15px}.axis-setting{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.axis-caption{grid-column:1/-1;padding-bottom:3px;border-bottom:1px solid rgba(55,103,143,.28)}.deadband-field{grid-column:1/2}.axis-actions{grid-column:2/-1;flex-direction:row;align-items:end;justify-content:space-between}.axis-check{min-height:34px;padding:0 6px}.axis-apply{min-height:34px;padding-inline:9px}.actions-panel{grid-template-columns:1fr}.actions-panel .panel-head,.actions-panel .cal-message,.actions-panel .state-mini-grid{grid-column:1}.action-button{min-height:46px}.system-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:11px}.system-footer{padding:9px 11px}}
+@media(max-width:380px){.brand-rule{display:none}.product-title{flex-basis:calc(100% - 55px)}.version{position:absolute;right:12px;top:15px}.topbar{padding-right:72px}.system-grid{gap:7px}.system-metric{padding:9px}}
+</style>
 </head>
 <body>
-<main>
-  <header>
-    <div class="eyebrow">Сервисная панель ESP32</div>
-    <h1>Гусеничная платформа</h1>
-    <p class="subtitle">Локальная настройка и диагностика</p>
-  </header>
-
-  <section class="card">
-    <div class="statusline">
-      <span class="dot" id="statusDot"></span>
-      <div>
-        <div class="status-title" id="connectionState">Проверка связи…</div>
-        <div class="muted" id="connectionHint">Получаем ответ от контроллера</div>
-      </div>
-    </div>
+<header class="topbar">
+  <div class="brand"><div class="brand-mark" aria-hidden="true">Б</div><div class="brand-name">ООО БИД</div></div>
+  <div class="brand-rule" aria-hidden="true"></div>
+  <div class="product-title"><h1>Гусеничная платформа</h1><p>Управление <span style="color:var(--blue)">•</span> Настройка <span style="color:var(--blue)">•</span> Калибровка</p></div>
+  <div class="topbar-spacer"></div><div class="topbar-device"><span class="device-icon">▰</span> Сервисная система ESP32</div><div class="version">WEB v1.5.0</div>
+</header>
+<div class="app-layout">
+<nav class="sidebar" aria-label="Основная навигация">
+  <a class="nav-link" href="#overview"><span class="nav-icon">◫</span>Обзор</a>
+  <a class="nav-link active" href="#calibration"><span class="nav-icon">◎</span>Калибровка</a>
+  <a class="nav-link" href="#system"><span class="nav-icon">⚙</span>Система</a>
+  <div class="sidebar-note">ООО БИД · Локальная сервисная панель<br>Подключение без интернета</div>
+</nav>
+<main class="main-content" id="overview">
+  <section class="panel status-strip" aria-label="Состояние подключения">
+    <div class="status-main"><span class="status-dot" id="statusDot"></span><div><div class="status-title" id="connectionState">Проверка связи…</div><div class="status-hint" id="connectionHint">Ожидание ответа ESP32</div></div></div>
+    <div class="status-cell"><span class="status-symbol">◉</span><span>Калибровка: <strong id="calibrationState">Ожидание</strong></span></div>
+    <div class="status-cell"><span class="status-symbol">◷</span><span>Работа: <strong id="uptime">—</strong></span></div>
   </section>
 
-  <section class="card">
-    <h2>Подключение</h2>
-    <div class="grid">
-      <div class="metric">
-        <div class="metric-label">Wi-Fi сеть</div>
-        <div class="metric-value" id="ssid">—</div>
-      </div>
-      <div class="metric">
-        <div class="metric-label">Адрес панели</div>
-        <div class="metric-value" id="ip">—</div>
-      </div>
+  <section class="panel channels-panel" aria-labelledby="channelsTitle">
+    <div class="section-title-row"><h2 id="channelsTitle">Каналы управления</h2><span>Радиотелеметрия · обновление 4 раза/с</span></div>
+    <div class="channel-grid">
+      <article class="channel-card ch1"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">⌖</span><div><div class="channel-name">CH1</div><div class="channel-function">Поворот</div></div></div><span class="pill" id="ch1state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch1pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch1bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch1value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch1age">— мс</strong></div></article>
+      <article class="channel-card ch2"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↕</span><div><div class="channel-name">CH2</div><div class="channel-function">Движение</div></div></div><span class="pill" id="ch2state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch2pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch2bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch2value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch2age">— мс</strong></div></article>
+      <article class="channel-card ch3"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">≋</span><div><div class="channel-name">CH3</div><div class="channel-function">Щётка</div></div></div><span class="pill" id="ch3state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch3pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch3bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch3value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch3age">— мс</strong></div></article>
+      <article class="channel-card ch4"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↔</span><div><div class="channel-name">CH4</div><div class="channel-function">Актуатор</div></div></div><span class="pill" id="ch4state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch4pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch4bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch4value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch4age">— мс</strong></div></article>
     </div>
+    <p class="panel-kicker" id="telemetryTime" style="margin:11px 2px 0">Ожидание данных радиоприёмника…</p>
   </section>
 
-  <section class="card">
-    <h2>Контроллер ESP32</h2>
-    <div class="grid">
-      <div class="metric">
-        <div class="metric-label">Время работы</div>
-        <div class="metric-value" id="uptime">—</div>
+  <div class="work-grid" id="calibration">
+    <section class="panel calibration-panel" aria-labelledby="calibrationTitle">
+      <div class="panel-head"><h2 id="calibrationTitle">Калибровка каналов</h2><span class="panel-kicker">Профиль радиоуправления</span></div>
+      <div class="calibration-intro">Перед калибровкой отключите силовое питание двигателей и актуатора. После изменения настроек движение блокируется до успешного сохранения профиля.</div>
+      <div class="calibration-list">
+        <div class="axis-setting"><div class="axis-caption"><div class="channel-name">CH1 · Поворот</div><div class="axis-range" id="axis1range">Диапазон ещё не измерен</div></div><div class="axis-value"><span>MIN</span><strong id="min1">—</strong></div><div class="axis-value"><span>CENTER</span><strong id="center1">—</strong></div><div class="axis-value"><span>MAX</span><strong id="max1">—</strong></div><label class="deadband-field"><span>Deadband</span><input class="axis-input" type="number" id="db1" min="0" max="0.20" step="0.01" value="0.04" aria-label="Deadband CH1"></label><div class="axis-actions"><label class="axis-check"><input type="checkbox" id="inv1">Инверсия</label><button class="axis-apply" id="apply1" onclick="applyAxisSettings(1)">Применить</button></div></div>
+        <div class="axis-setting"><div class="axis-caption"><div class="channel-name">CH2 · Движение</div><div class="axis-range" id="axis2range">Диапазон ещё не измерен</div></div><div class="axis-value"><span>MIN</span><strong id="min2">—</strong></div><div class="axis-value"><span>CENTER</span><strong id="center2">—</strong></div><div class="axis-value"><span>MAX</span><strong id="max2">—</strong></div><label class="deadband-field"><span>Deadband</span><input class="axis-input" type="number" id="db2" min="0" max="0.20" step="0.01" value="0.04" aria-label="Deadband CH2"></label><div class="axis-actions"><label class="axis-check"><input type="checkbox" id="inv2">Инверсия</label><button class="axis-apply" id="apply2" onclick="applyAxisSettings(2)">Применить</button></div></div>
+        <div class="axis-setting"><div class="axis-caption"><div class="channel-name">CH3 · Щётка</div><div class="axis-range" id="axis3range">Диапазон ещё не измерен</div></div><div class="axis-value"><span>MIN</span><strong id="min3">—</strong></div><div class="axis-value"><span>CENTER</span><strong id="center3">—</strong></div><div class="axis-value"><span>MAX</span><strong id="max3">—</strong></div><label class="deadband-field"><span>Deadband</span><input class="axis-input" type="number" id="db3" min="0.25" max="0.40" step="0.01" value="0.25" aria-label="Deadband CH3"></label><div class="axis-actions"><label class="axis-check"><input type="checkbox" id="inv3">Инверсия</label><button class="axis-apply" id="apply3" onclick="applyAxisSettings(3)">Применить</button></div></div>
+        <div class="axis-setting"><div class="axis-caption"><div class="channel-name">CH4 · Актуатор</div><div class="axis-range" id="axis4range">Диапазон ещё не измерен</div></div><div class="axis-value"><span>MIN</span><strong id="min4">—</strong></div><div class="axis-value"><span>CENTER</span><strong id="center4">—</strong></div><div class="axis-value"><span>MAX</span><strong id="max4">—</strong></div><label class="deadband-field"><span>Deadband</span><input class="axis-input" type="number" id="db4" min="0" max="0.20" step="0.01" value="0.04" aria-label="Deadband CH4"></label><div class="axis-actions"><label class="axis-check"><input type="checkbox" id="inv4">Инверсия</label><button class="axis-apply" id="apply4" onclick="applyAxisSettings(4)">Применить</button></div></div>
       </div>
-      <div class="metric">
-        <div class="metric-label">Подключено устройств</div>
-        <div class="metric-value" id="clients">—</div>
-      </div>
-      <div class="metric">
-        <div class="metric-label">Свободная память</div>
-        <div class="metric-value" id="heap">—</div>
-      </div>
-      <div class="metric">
-        <div class="metric-label">Версия интерфейса</div>
-        <div class="metric-value" id="version">—</div>
-      </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="card">
-    <h2>Радиоканалы CH1–CH4</h2>
-    <div class="state-grid" style="margin-bottom:11px">
-      <div class="state-box">
-        <div class="metric-label">Калибровка</div>
-        <div class="metric-value" id="calibrationState">Ожидание</div>
+    <aside class="panel actions-panel" aria-labelledby="actionsTitle">
+      <div class="panel-head"><h2 id="actionsTitle">Действия</h2><span class="panel-kicker">Мастер настройки</span></div>
+      <div class="button-row">
+        <button class="action-button success" id="calCenter" onclick="sendCalibrationCommand('/api/calibration/center')"><span class="action-icon">◎</span><span>Измерить центр</span></button>
+        <button class="action-button" id="calRangeStart" onclick="sendCalibrationCommand('/api/calibration/range/start')"><span class="action-icon">↔</span><span>Начать сбор диапазонов</span></button>
+        <button class="action-button" id="calRangeStop" onclick="sendCalibrationCommand('/api/calibration/range/stop')"><span class="action-icon">✓</span><span>Завершить проверку</span></button>
+        <button class="action-button primary" id="calSave" onclick="sendCalibrationCommand('/api/calibration/save')"><span class="action-icon">▣</span><span>Сохранить калибровку</span></button>
+        <button class="action-button danger" id="calReset" onclick="sendCalibrationCommand('/api/calibration/reset', true)"><span class="action-icon">↺</span><span>Сбросить калибровку</span></button>
       </div>
-      <div class="state-box">
-        <div class="metric-label">Общее разрешение</div>
-        <div class="metric-value" id="safetyState">DISARM</div>
+      <div class="cal-message" id="calOperationMessage">Ожидание состояния калибровки…</div>
+      <div class="state-mini-grid">
+        <div class="state-box"><span class="metric-label">Центр</span><div class="metric-value" id="centersState">Не измерен</div></div>
+        <div class="state-box"><span class="metric-label">Диапазоны</span><div class="metric-value" id="rangeState">Не активны</div></div>
+        <div class="state-box"><span class="metric-label">Профиль</span><div class="metric-value" id="saveState">Не готов</div></div>
+        <div class="state-box"><span class="metric-label">Разрешение</span><div class="metric-value" id="safetyState">DISARM</div></div>
       </div>
-    </div>
-    <div class="grid">
-      <div class="channel">
-        <div class="channel-head"><span class="channel-name">CH1 · Поворот</span><span class="pill" id="ch1state">Ожидание</span></div>
-        <div class="channel-data"><span>PWM</span><strong id="ch1pulse">— мкс</strong></div>
-        <div class="channel-data"><span>Возраст сигнала</span><strong id="ch1age">— мс</strong></div>
-        <div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch1bar"></div></div>
-        <div class="channel-data"><span>Команда</span><strong class="channel-value" id="ch1value">UNCAL</strong></div>
-      </div>
-      <div class="channel">
-        <div class="channel-head"><span class="channel-name">CH2 · Движение</span><span class="pill" id="ch2state">Ожидание</span></div>
-        <div class="channel-data"><span>PWM</span><strong id="ch2pulse">— мкс</strong></div>
-        <div class="channel-data"><span>Возраст сигнала</span><strong id="ch2age">— мс</strong></div>
-        <div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch2bar"></div></div>
-        <div class="channel-data"><span>Команда</span><strong class="channel-value" id="ch2value">UNCAL</strong></div>
-      </div>
-      <div class="channel">
-        <div class="channel-head"><span class="channel-name">CH3 · Щётка</span><span class="pill" id="ch3state">Ожидание</span></div>
-        <div class="channel-data"><span>PWM</span><strong id="ch3pulse">— мкс</strong></div>
-        <div class="channel-data"><span>Возраст сигнала</span><strong id="ch3age">— мс</strong></div>
-        <div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch3bar"></div></div>
-        <div class="channel-data"><span>Команда</span><strong class="channel-value" id="ch3value">UNCAL</strong></div>
-      </div>
-      <div class="channel">
-        <div class="channel-head"><span class="channel-name">CH4 · Актуатор</span><span class="pill" id="ch4state">Ожидание</span></div>
-        <div class="channel-data"><span>PWM</span><strong id="ch4pulse">— мкс</strong></div>
-        <div class="channel-data"><span>Возраст сигнала</span><strong id="ch4age">— мс</strong></div>
-        <div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch4bar"></div></div>
-        <div class="channel-data"><span>Команда</span><strong class="channel-value" id="ch4value">UNCAL</strong></div>
-      </div>
-    </div>
-    <p class="muted" id="telemetryTime" style="margin:12px 0 0">Ожидание данных радиоприёмника…</p>
-  </section>
+    </aside>
+  </div>
 
-  <section class="card">
-    <h2>Калибровка радиоуправления</h2>
-    <div class="notice">
-      Перед началом отключите силовое питание контроллеров двигателей и актуатора.
-      Во время калибровочных команд ESP32 снимает ARM, выключает SSR, отключает актуатор и записывает нулевые задания во все DAC.
+  <section class="panel" id="system" aria-labelledby="systemTitle">
+    <div class="panel-head"><h2 id="systemTitle">Состояние системы</h2><span class="panel-kicker">ООО БИД · ESP32</span></div>
+    <div class="system-grid">
+      <div class="system-metric"><div class="metric-label">Wi-Fi сеть</div><div class="metric-value" id="ssid">—</div></div>
+      <div class="system-metric"><div class="metric-label">Адрес панели</div><div class="metric-value" id="ip">—</div></div>
+      <div class="system-metric"><div class="metric-label">Подключено устройств</div><div class="metric-value" id="clients">—</div></div>
+      <div class="system-metric"><div class="metric-label">Свободная память</div><div class="metric-value" id="heap">—</div></div>
     </div>
-    <div class="button-row">
-      <button class="btn primary" id="calCenter" onclick="sendCalibrationCommand('/api/calibration/center')">1. Измерить центр</button>
-      <button class="btn" id="calRangeStart" onclick="sendCalibrationCommand('/api/calibration/range/start')">2. Начать сбор диапазонов</button>
-      <button class="btn" id="calRangeStop" onclick="sendCalibrationCommand('/api/calibration/range/stop')">3. Завершить проверку</button>
-      <button class="btn primary" id="calSave" onclick="sendCalibrationCommand('/api/calibration/save')">Сохранить калибровку</button>
-    </div>
-    <div class="cal-message" id="calOperationMessage">Ожидание состояния калибровки…</div>
-    <div class="state-grid" style="margin-top:10px">
-      <div class="state-box">
-        <div class="metric-label">Центр измерен</div>
-        <div class="metric-value" id="centersState">Нет</div>
-      </div>
-      <div class="state-box">
-        <div class="metric-label">Сбор диапазонов</div>
-        <div class="metric-value" id="rangeState">Не активен</div>
-      </div>
-      <div class="state-box">
-        <div class="metric-label">Состояние сохранения</div>
-        <div class="metric-value" id="saveState">Не готово</div>
-      </div>
-    </div>
-    <div class="axis-settings">
-      <div class="axis-setting">
-        <div class="axis-caption"><div class="channel-name">CH1 · Поворот</div><div class="axis-range" id="axis1range">Диапазон не измерен</div></div>
-        <input class="axis-input" type="number" id="db1" min="0" max="0.20" step="0.01" value="0.04" aria-label="Deadband CH1">
-        <label class="axis-check"><input type="checkbox" id="inv1"> INV</label>
-        <button class="btn axis-apply" id="apply1" onclick="applyAxisSettings(1)">Применить CH1</button>
-      </div>
-      <div class="axis-setting">
-        <div class="axis-caption"><div class="channel-name">CH2 · Движение</div><div class="axis-range" id="axis2range">Диапазон не измерен</div></div>
-        <input class="axis-input" type="number" id="db2" min="0" max="0.20" step="0.01" value="0.04" aria-label="Deadband CH2">
-        <label class="axis-check"><input type="checkbox" id="inv2"> INV</label>
-        <button class="btn axis-apply" id="apply2" onclick="applyAxisSettings(2)">Применить CH2</button>
-      </div>
-      <div class="axis-setting">
-        <div class="axis-caption"><div class="channel-name">CH3 · Щётка</div><div class="axis-range" id="axis3range">Диапазон не измерен</div></div>
-        <input class="axis-input" type="number" id="db3" min="0.25" max="0.40" step="0.01" value="0.25" aria-label="Deadband CH3">
-        <label class="axis-check"><input type="checkbox" id="inv3"> INV</label>
-        <button class="btn axis-apply" id="apply3" onclick="applyAxisSettings(3)">Применить CH3</button>
-      </div>
-      <div class="axis-setting">
-        <div class="axis-caption"><div class="channel-name">CH4 · Актуатор</div><div class="axis-range" id="axis4range">Диапазон не измерен</div></div>
-        <input class="axis-input" type="number" id="db4" min="0" max="0.20" step="0.01" value="0.04" aria-label="Deadband CH4">
-        <label class="axis-check"><input type="checkbox" id="inv4"> INV</label>
-        <button class="btn axis-apply" id="apply4" onclick="applyAxisSettings(4)">Применить CH4</button>
-      </div>
-    </div>
-    <div class="button-row">
-      <button class="btn danger" id="calReset" onclick="sendCalibrationCommand('/api/calibration/reset', true)">Сбросить калибровку</button>
-    </div>
-    <p class="muted" style="margin:11px 0 0">
-      CH1, CH2 и CH4: Deadband 0.00–0.20. CH3: 0.25–0.40.
-      После применения параметров нажмите «Сохранить калибровку».
-    </p>
+    <div class="system-footer"><span>Версия интерфейса: <strong id="version">—</strong></span><span>Локальный режим · Интернет не требуется</span></div>
   </section>
-
-  <section class="card">
-    <h2>Текущий этап</h2>
-    <div class="notice">
-      В браузере доступны просмотр радиоканалов, диагностика и мастер калибровки. Движением платформы по-прежнему управляет радиопередатчик.
-      После начала калибровки выходы остаются заблокированными до успешного сохранения нового профиля.
-    </div>
-  </section>
-
-  <footer>Гусеничная платформа · локальный режим · интернет не требуется</footer>
+  <footer>ООО БИД · Гусеничная платформа · Локальная сервисная веб-панель</footer>
 </main>
-
+</div>
 <script>
   const el = (id) => document.getElementById(id);
 
@@ -526,9 +333,12 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
       data.axes.forEach((axis) => {
         const id = axis.id;
         el("axis" + id + "range").textContent = data.calibration_ready
-          ? "MIN " + axis.min_us + " · CENTER " + axis.center_us + " · MAX " + axis.max_us
-          : (data.centers_set ? "Центр " + axis.center_us + " мкс · крайние ещё не измерены"
-                              : "Диапазон не измерен");
+          ? "Диапазон измерен"
+          : (data.centers_set ? "Центр измерен · нужны крайние положения"
+                              : "Диапазон ещё не измерен");
+        el("min" + id).textContent = axis.min_us > 0 ? String(axis.min_us) : "—";
+        el("center" + id).textContent = axis.center_us > 0 ? String(axis.center_us) : "—";
+        el("max" + id).textContent = axis.max_us > 0 ? String(axis.max_us) : "—";
         if (el("db" + id).dataset.initialized !== "1") {
           el("db" + id).value = axis.deadband.toFixed(2);
           el("inv" + id).checked = axis.inverted;
@@ -562,8 +372,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
   setInterval(refreshCalibrationState, 700);
 </script>
 </body>
-</html>
-)HTML";
+</html>)HTML";
 
 esp_err_t indexHandler(httpd_req_t* request) {
     httpd_resp_set_type(request, "text/html; charset=utf-8");
