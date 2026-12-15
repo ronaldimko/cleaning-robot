@@ -1683,7 +1683,9 @@ void loop() {
                 ? calibratedChannels[i].value : 0.0f;
         }
 
-        // CH7 управляет серво и отображается без отдельной MIN/CENTER/MAX-калибровки.
+        // CH7 управляет сервоприводом без MIN/CENTER/MAX-калибровки.
+        // Для веб-панели это линейная шкала 0..1, то есть 0..150%,
+        // а не двусторонняя ось с нейтралью.
         const uint16_t servoInputPulse = static_cast<uint16_t>(
             constrain(snapshot.ch7.pulseUs,
                       Config::RADIO_SPEED_LIMIT_MIN_US,
@@ -1693,7 +1695,8 @@ void loop() {
         webSnapshot.channels[4].signalValid = snapshot.ch7.valid;
         webSnapshot.channels[4].calibratedValid = snapshot.ch7.valid;
         webSnapshot.channels[4].normalizedValue = snapshot.ch7.valid
-            ? (static_cast<float>(servoInputPulse) - 1500.0f) / 500.0f
+            ? static_cast<float>(servoInputPulse - Config::RADIO_SPEED_LIMIT_MIN_US) /
+              static_cast<float>(Config::RADIO_SPEED_LIMIT_MAX_US - Config::RADIO_SPEED_LIMIT_MIN_US)
             : 0.0f;
 
         // CH8 отображает предел выходного сигнала двух тяговых MCP4725.

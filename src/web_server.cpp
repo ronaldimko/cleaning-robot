@@ -122,7 +122,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   <div class="brand"><div class="brand-mark" aria-hidden="true">Б</div><div class="brand-name">ООО БИД</div></div>
   <div class="brand-rule" aria-hidden="true"></div>
   <div class="product-title"><h1>Гусеничная платформа</h1><p>Обзор <span style="color:var(--blue)">•</span> Калибровка <span style="color:var(--blue)">•</span> Диагностика</p></div>
-  <div class="topbar-spacer"></div><div class="topbar-device"><span class="device-icon">▰</span> Сервисная система ESP32</div><div class="version">WEB v1.6.0</div>
+  <div class="topbar-spacer"></div><div class="topbar-device"><span class="device-icon">▰</span> Сервисная система ESP32</div><div class="version">WEB v1.6.1</div>
 </header>
 <div class="app-layout">
 <nav class="sidebar" aria-label="Основная навигация">
@@ -146,7 +146,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       <article class="channel-card ch2"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↕</span><div><div class="channel-name">CH2</div><div class="channel-function">Движение</div></div></div><span class="pill" id="ch2state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch2pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch2bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch2value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch2age">— мс</strong></div></article>
       <article class="channel-card ch3"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">≋</span><div><div class="channel-name">CH3</div><div class="channel-function">Щётка</div></div></div><span class="pill" id="ch3state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch3pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch3bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch3value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch3age">— мс</strong></div></article>
       <article class="channel-card ch4"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↔</span><div><div class="channel-name">CH4</div><div class="channel-function">Актуатор</div></div></div><span class="pill" id="ch4state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch4pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch4bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch4value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch4age">— мс</strong></div></article>
-      <article class="channel-card ch7"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↻</span><div><div class="channel-name">CH7</div><div class="channel-function">Сервопривод · вход GPIO36</div></div></div><span class="pill" id="ch7state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM приёмника · мкс</span><strong class="pulse-value" id="ch7pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch7bar"></div></div><div class="range-labels"><span>1000</span><span>1500</span><span>2000 мкс</span></div><div class="command-line"><span class="metric-label">Выход серво · GPIO4</span><strong class="channel-value" id="ch7value">—</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch7age">— мс</strong></div></article>
+      <article class="channel-card ch7"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↻</span><div><div class="channel-name">CH7</div><div class="channel-function">Сервопривод · вход GPIO36</div></div></div><span class="pill" id="ch7state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM приёмника · мкс</span><strong class="pulse-value" id="ch7pulse">—</strong></div><div class="axis-track linear"><div class="axis-fill" id="ch7bar"></div></div><div class="range-labels"><span>0%</span><span>75%</span><span>150%</span></div><div class="command-line"><span class="metric-label">Задание сервопривода</span><strong class="channel-value" id="ch7value">—</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch7age">— мс</strong></div></article>
       <article class="channel-card ch8"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">⌁</span><div><div class="channel-name">CH8</div><div class="channel-function">Ограничение скорости · вход GPIO39</div></div></div><span class="pill" id="ch8state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM приёмника · мкс</span><strong class="pulse-value" id="ch8pulse">—</strong></div><div class="axis-track linear"><div class="axis-fill" id="ch8bar"></div></div><div class="range-labels"><span>0%</span><span>50%</span><span>100%</span></div><div class="command-line"><span class="metric-label">Максимум гусениц</span><strong class="channel-value" id="ch8value">—</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch8age">— мс</strong></div></article>
     </div>
     <p class="panel-kicker" id="telemetryTime" style="margin:11px 2px 0">Ожидание данных радиоприёмника…</p>
@@ -285,22 +285,22 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
         const valueEl = el(prefix + "value");
         if (!channel.signal_valid || !Number.isFinite(channel.value)) {
           fill.style.width = "0";
-          fill.style.left = channel.id === 8 ? "0%" : "50%";
+          fill.style.left = (channel.id === 7 || channel.id === 8) ? "0%" : "50%";
           valueEl.textContent = "НЕТ СИГНАЛА";
           return;
         }
 
-        const value = Math.max(channel.id === 8 ? 0 : -1, Math.min(1, channel.value));
-        if (channel.id === 8) {
+        const isLinearChannel = channel.id === 7 || channel.id === 8;
+        const value = Math.max(isLinearChannel ? 0 : -1, Math.min(1, channel.value));
+        if (isLinearChannel) {
           fill.style.left = "0%";
           fill.style.width = (value * 100) + "%";
-          valueEl.textContent = Math.round(value * 100) + "%";
+          const maximumPercent = channel.id === 7 ? 150 : 100;
+          valueEl.textContent = Math.round(value * maximumPercent) + "%";
         } else {
           fill.style.left = (value < 0 ? 50 + value * 50 : 50) + "%";
           fill.style.width = (Math.abs(value) * 50) + "%";
-          valueEl.textContent = channel.id === 7
-            ? data.servo.pulse_us + " мкс"
-            : (value > 0 ? "+" : "") + value.toFixed(3);
+          valueEl.textContent = (value > 0 ? "+" : "") + value.toFixed(3);
         }
       });
 
