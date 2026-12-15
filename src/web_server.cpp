@@ -189,7 +189,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       <article class="diagnostic-card"><div class="diagnostic-title">SSR1 · GPIO16</div><div class="diagnostic-subtitle">Команда реверса левой гусеницы</div><div class="diagnostic-value" id="ssr1value">—</div><span class="diag-state" id="ssr1state">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">SSR2 · GPIO17</div><div class="diagnostic-subtitle">Команда реверса правой гусеницы</div><div class="diagnostic-value" id="ssr2value">—</div><span class="diag-state" id="ssr2state">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">SSR3 · GPIO13</div><div class="diagnostic-subtitle">Команда реверса щётки</div><div class="diagnostic-value" id="ssr3value">—</div><span class="diag-state" id="ssr3state">Нет данных</span></article>
-      <article class="diagnostic-card"><div class="diagnostic-title">SSR4 · GPIO2</div><div class="diagnostic-subtitle">Питание MCP · активный LOW, OFF = HIGH</div><div class="diagnostic-value" id="ssr4value">—</div><span class="diag-state" id="ssr4state">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">SSR4 · GPIO23</div><div class="diagnostic-subtitle">Питание MCP · активный LOW, OFF = HIGH</div><div class="diagnostic-value" id="ssr4value">—</div><span class="diag-state" id="ssr4state">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">Сервопривод · GPIO4</div><div class="diagnostic-subtitle">Последний сформированный PWM</div><div class="diagnostic-value" id="servoOutputValue">—</div><span class="diag-state" id="servoOutputState">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">MCP4725 · левая гусеница</div><div class="diagnostic-subtitle">I2C0 · адрес 0x60</div><div class="diagnostic-value" id="dacLeftCode">—</div><div class="dac-meter"><span id="dacLeftMeter"></span></div><span class="diag-state" id="dacLeftState">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">MCP4725 · правая гусеница</div><div class="diagnostic-subtitle">I2C0 · адрес 0x61</div><div class="diagnostic-value" id="dacRightCode">—</div><div class="dac-meter"><span id="dacRightMeter"></span></div><span class="diag-state" id="dacRightState">Нет данных</span></article>
@@ -349,7 +349,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       "Реверс активен", "Реверс не активен");
 
     setDiagnosticState("ssr4value", "ssr4state", data.mcp_power.enabled,
-      "GPIO2 LOW · питание включено", "GPIO2 HIGH · питание выключено");
+      "GPIO23 LOW · питание включено", "GPIO23 HIGH · питание выключено");
 
     el("servoOutputValue").textContent = data.servo.pulse_us + " мкс";
     const servoState = el("servoOutputState");

@@ -56,7 +56,7 @@ Mcp4725Dac leftTrackDac;
 Mcp4725Dac rightTrackDac;
 Mcp4725Dac brushDac;
 bool dacDevicesReady = false;
-// Состояние команды SSR4: питание MCP включено (активный LOW на GPIO2).
+// Состояние команды SSR4: питание MCP включено (активный LOW на GPIO23).
 bool mcpPowerEnabled = false;
 bool manualDacOverride = false;
 bool radioDacWasEnabled = false;
@@ -76,8 +76,9 @@ uint32_t outputFaultNeutralSinceMs = 0;
 bool webServiceEnabled = false;
 
 // Реле канала 4 удерживает питание всех MCP4725 выключенным при старте.
-// GPIO2 — загрузочный (strapping) вывод ESP32: на плате вход реле
-// должен иметь аппаратный уровень OFF и не мешать загрузке контроллера.
+// SSR4 перенесено на обычный GPIO23 (не загрузочный strapping pin).
+// Для active-LOW входа рекомендуется внешняя подтяжка к 3,3 В,
+// чтобы SSR оставалось выключенным, пока GPIO находится в Hi-Z при reset.
 void setMcpPowerRelay(bool enabled) {
     const uint8_t activeLevel = Config::MCP_POWER_RELAY_ACTIVE_LOW ? LOW : HIGH;
     const uint8_t inactiveLevel = Config::MCP_POWER_RELAY_ACTIVE_LOW ? HIGH : LOW;
@@ -100,7 +101,7 @@ void enableMcpPowerAfterStartupDelay(uint32_t setupStartedAtMs) {
         delay(Config::MCP_POWER_RELAY_STARTUP_DELAY_MS - elapsedMs);
     }
 
-    setMcpPowerRelay(true); // GPIO2 LOW: SSR4 включено.
+    setMcpPowerRelay(true); // GPIO23 LOW: SSR4 включено.
     mcpPowerEnabled = true; // Сохраняем включённое состояние на всё время работы.
     // Даём стабилизироваться питанию MCP4725 до первого обращения по I2C.
     delay(Config::MCP_POWER_SETTLE_DELAY_MS);
@@ -210,10 +211,6 @@ size_t commandLength = 0;
 void releasePowerStagePins() {
     // Силовые выходы и управляющие входы приводятся к безопасному состоянию до запуска периферии.
     // Аппаратные цепи должны независимо обеспечивать безопасное состояние.
-    // GPIO23 не используется: фиксируем его в неактивном HIGH.
-    digitalWrite(Pins::GPIO23_UNUSED, HIGH);
-    pinMode(Pins::GPIO23_UNUSED, OUTPUT);
-
     // Сначала загрузить безопасный LOW, затем перевести GPIO в OUTPUT.
     // Внешние pull-down на RPWM/LPWM/EN всё равно нужны на время reset/boot.
     digitalWrite(Pins::ACTUATOR_ENABLE, LOW);
@@ -1178,9 +1175,9 @@ void setup() {
     // Это должно произойти до любой задержки на проверку сервисной перемычки.
     relayController.begin();
 
-    // SSR4 / GPIO2: удерживаем HIGH (OFF) с момента старта платы;
-    // по истечении 2 секунд от начала setup() переключаем GPIO2 в LOW (ON).
-    // После включения SSR4 остаётся активным, питание MCP таймером не отключаем.
+    // SSR4 / GPIO23: удерживаем HIGH (OFF) с начала setup();
+    // через 2 секунды от запуска платы переключаем GPIO23 в LOW (ON).
+    // После включения SSR4 остаётся активным постоянно.
     enableMcpPowerAfterStartupDelay(setupStartedAtMs);
 
     const bool serviceWifiJumperInstalled = readServiceWifiJumperAtStartup();
@@ -1233,13 +1230,13 @@ void setup() {
     terminal.println("Назначение: CH1 -> STEERING | CH2 -> THROTTLE | CH3 -> BRUSH | CH4 -> ACTUATOR.");
     terminal.println("CH3 brush switch: negative / neutral / positive; neutral band +/-25%.");
     terminal.println("Нормализованные значения доступны только после успешной калибровки.");
-    terminal.println("SSR1->LEFT_TRACK GPIO16 | SSR2->RIGHT_TRACK GPIO17 | SSR3->BRUSH GPIO13 | SSR4_MCP_POWER GPIO2 active-LOW (OFF=HIGH, ON=LOW after 2s) | GPIO23 UNUSED.");
+    terminal.println("SSR1->LEFT_TRACK GPIO16 | SSR2->RIGHT_TRACK GPIO17 | SSR3->BRUSH GPIO13 | SSR4_MCP_POWER GPIO23 active-LOW (OFF=HIGH, ON=LOW after 2s).");
     terminal.println(Config::RELAY_GPIO_OUTPUTS_ENABLED
                        ? "SSR GPIO outputs ENABLED (bench): GPIO16/17/13."
                        : "SSR GPIO outputs DISABLED: pins remain INPUT.");
     terminal.println(Config::BENCH_TEST_MODE
                        ? "BENCH MODE: SSR1-SSR3 enabled; BTS7960 EN remains LOW unless safety gates are opened."
-                       : "NORMAL MODE: SSR4 supplies MCP on GPIO2 after startup delay; BTS7960 remains protected by actuator safety gates.");
+                       : "NORMAL MODE: SSR4 supplies MCP on GPIO23 after startup delay; BTS7960 remains protected by actuator safety gates.");
     terminal.println("MCP4725 connected: I2C0 0x60 LEFT, 0x61 RIGHT; I2C1 0x61 BRUSH.");
     terminal.println("IMPORTANT: with MCP4725 VCC=5V, use bidirectional I2C level shifter: ESP32 side 3.3V.");
     terminal.println("Never connect 5V-pulled SDA/SCL directly to ESP32 GPIO.");
@@ -1323,7 +1320,8 @@ void printDiagnostics(const RadioSnapshot& snapshot,
     terminal.print(relays.ch2Reverse ? "ACTIVE" : "INACTIVE");
     terminal.print(" SSR3_CH3_GPIO13=");
     terminal.print(relays.ch3Reverse ? "ACTIVE" : "INACTIVE");
-    terminal.println(" GPIO23_UNUSED=HIGH");
+    terminal.print(" SSR4_MCP_POWER_GPIO23=");
+    terminal.println(mcpPowerEnabled ? "ACTIVE_LOW" : "INACTIVE_HIGH");
     terminal.print("DAC_CODES LEFT=");
     terminal.print(lastLeftDacCode);
     terminal.print(" RIGHT=");

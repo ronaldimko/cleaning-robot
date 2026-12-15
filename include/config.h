@@ -18,7 +18,7 @@ constexpr uint32_t DAC_UPDATE_INTERVAL_MS = 20;
 /* Дополнительные входы и выходы радиоуправления. */
 // SSR4 остаётся выключенным первые 2 секунды после старта платы,
 // затем включается и остаётся включённым до отключения/перезапуска.
-// Активный LOW: OFF = GPIO2 HIGH, ON = GPIO2 LOW.
+// Активный LOW на GPIO23: OFF = HIGH, ON = LOW.
 constexpr uint32_t MCP_POWER_RELAY_STARTUP_DELAY_MS = 2000;
 constexpr uint32_t MCP_POWER_SETTLE_DELAY_MS = 100;
 
@@ -62,8 +62,8 @@ constexpr uint32_t RADIO_ARM_NEUTRAL_HOLD_MS = 250;
 constexpr float DRIVE_SLEW_PER_SECOND = 4.0f;
 
 // SSR1–SSR3 на GPIO16/17/13 управляют реверсом приводов.
-// Отдельное SSR4 на GPIO2 включает питание MCP после стартовой задержки.
-// GPIO23 не используется и удерживается в неактивном HIGH.
+// Отдельное SSR4 на GPIO23 включает питание MCP после стартовой задержки.
+// GPIO23 выделен только под SSR4, не для переключения направления приводов.
 constexpr bool BENCH_TEST_MODE = true;
 // По первому стендовому наблюдению входы платы активны по LOW.
 // Подтвердить по индикаторам каждого канала; при несовпадении изменить отдельно.
