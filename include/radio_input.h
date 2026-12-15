@@ -13,12 +13,15 @@ struct RadioSnapshot {
     RadioChannelReading ch2;
     RadioChannelReading ch3;
     RadioChannelReading ch4;
+    RadioChannelReading ch7;
+    RadioChannelReading ch8;
+    // Все используемые каналы должны иметь свежий корректный PWM.
     bool allChannelsValid = false;
 };
 
 class RadioInput {
 public:
-    // Инициализирует входы CH1-CH4 и прерывания CHANGE.
+    // Инициализирует входы CH1-CH4, CH7 и CH8 и прерывания CHANGE.
     void begin();
 
     // valid означает только свежий корректный PWM-импульс,
