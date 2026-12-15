@@ -468,38 +468,72 @@ void printChannel(const char* name,
     }
 }
 
-bool captureNeutralCenters() {
-    // Команда блокирующая (до 2 секунд): снять ARM, сбросить DAC и инвалидировать старый профиль.
-    if (!disarmForCalibrationChange()) {
+bool captureNeutralCenters(char* errorMessage, size_t errorMessageSize) {
+    if (errorMessage == nullptr || errorMessageSize == 0) {
         return false;
     }
-    if (!markCalibrationChangesPending()) {
+    errorMessage[0] = '\0';
+
+    const auto fail = [errorMessage, errorMessageSize](const char* reason) {
+        snprintf(errorMessage, errorMessageSize, "%s", reason);
         return false;
+    };
+
+    // Перед измерением снимаем ARM и записываем ноль во все три DAC.
+    if (!disarmForCalibrationChange()) {
+        return fail("Измерение не начато: DAC не подтвердили ноль. Проверьте I2C и питание MCP4725.");
+    }
+    if (!markCalibrationChangesPending()) {
+        return fail("Измерение не начато: не удалось записать блокировку калибровки в NVS.");
     }
     radioCalibration.invalidate();
 
     constexpr uint32_t SAMPLE_INTERVAL_MS = 20;
-
     uint32_t sums[4] = {0, 0, 0, 0};
     uint16_t minimums[4] = {UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX};
     uint16_t maximums[4] = {0, 0, 0, 0};
     uint16_t samples = 0;
 
-    terminal.println("Калибровка нейтрали: не трогайте органы управления...");
+    terminal.println("Измерение центра только CH1–CH4. CH7 и CH8 не калибруются.");
     const uint32_t startMs = millis();
 
     while (millis() - startMs < Config::RADIO_CENTER_CAPTURE_MS) {
         const RadioSnapshot snapshot = radioInput.read();
-        if (!snapshot.allChannelsValid) {
-            terminal.println("ОШИБКА: нет корректного PWM на одном или нескольких используемых каналах. Центр не записан.");
-            return false;
+
+        // CH7/CH8 намеренно не входят в эту проверку: их PWM только измеряется.
+        if (!snapshot.calibrationInputsValid()) {
+            const RadioChannelReading* readings[4] = {
+                &snapshot.ch1, &snapshot.ch2, &snapshot.ch3, &snapshot.ch4
+            };
+            for (uint8_t i = 0; i < 4; ++i) {
+                const RadioChannelReading& reading = *readings[i];
+                if (!reading.valid) {
+                    if (reading.pulseUs != 0) {
+                        snprintf(errorMessage, errorMessageSize,
+                                 "CH%u: PWM невалиден — %u мкс, возраст %lu мс. Проверьте сигнал и GPIO.",
+                                 static_cast<unsigned int>(i + 1U),
+                                 static_cast<unsigned int>(reading.pulseUs),
+                                 static_cast<unsigned long>(reading.ageMs));
+                    } else {
+                        snprintf(errorMessage, errorMessageSize,
+                                 "Нет PWM на CH%u. Проверьте приёмник, провод и GPIO.",
+                                 static_cast<unsigned int>(i + 1U));
+                    }
+                    terminal.println(errorMessage);
+                    return false;
+                }
+            }
+            return fail("Нет корректного PWM на CH1–CH4.");
         }
 
+        const uint16_t values[4] = {
+            snapshot.ch1.pulseUs, snapshot.ch2.pulseUs,
+            snapshot.ch3.pulseUs, snapshot.ch4.pulseUs
+        };
         for (uint8_t i = 0; i < 4; ++i) {
-            const uint16_t value = channelAt(snapshot, i).pulseUs;
-            sums[i] += value;
-            if (value < minimums[i]) minimums[i] = value;
-            if (value > maximums[i]) maximums[i] = value;
+            sums[i] += values[i];
+            if (values[i] < minimums[i]) minimums[i] = values[i];
+            if (values[i] > maximums[i]) maximums[i] = values[i];
         }
 
         ++samples;
@@ -507,34 +541,33 @@ bool captureNeutralCenters() {
     }
 
     if (samples < 50) {
-        terminal.println("ОШИБКА: недостаточно измерений для определения нейтрали.");
-        return false;
+        return fail("Недостаточно измерений центра. Проверьте частоту PWM и подключение приёмника.");
     }
 
     uint16_t centers[4];
     for (uint8_t i = 0; i < 4; ++i) {
         const uint16_t jitter = maximums[i] - minimums[i];
         if (jitter > Config::RADIO_CENTER_MAX_JITTER_US) {
-            terminal.print("ОШИБКА: CH");
-            terminal.print(i + 1);
-            terminal.print(" нестабилен в нейтрали, разброс ");
-            terminal.print(jitter);
-            terminal.println(" мкс. Повторите при неподвижных органах управления.");
+            snprintf(errorMessage, errorMessageSize,
+                     "CH%u нестабилен: разброс %u мкс, допускается до %u мкс. Проверьте помехи и стики.",
+                     static_cast<unsigned int>(i + 1U),
+                     static_cast<unsigned int>(jitter),
+                     static_cast<unsigned int>(Config::RADIO_CENTER_MAX_JITTER_US));
+            terminal.println(errorMessage);
             return false;
         }
         centers[i] = static_cast<uint16_t>((sums[i] + samples / 2U) / samples);
     }
 
     if (!radioCalibration.setCenters(centers)) {
-        terminal.println("ОШИБКА: измеренные значения нейтрали вне допустимого диапазона.");
-        return false;
+        return fail("Измеренные значения CH1–CH4 вне допустимого диапазона PWM 800–2200 мкс.");
     }
 
     if (!disarmForCalibrationChange()) {
-        terminal.println("ОШИБКА: после измерения центра DAC не подтвердили ноль. Центр не принят.");
-        return false;
+        return fail("Центр измерен, но DAC не подтвердили повторную запись нуля. Проверьте I2C/MCP4725.");
     }
-    terminal.println("Нейтраль записана:");
+
+    terminal.println("Центр записан для CH1–CH4; CH7 и CH8 не калибруются.");
     for (uint8_t i = 0; i < 4; ++i) {
         terminal.print("CH");
         terminal.print(i + 1);
@@ -1390,13 +1423,16 @@ void processWebCalibrationCommands() {
 
     bool success = false;
     const char* message = "Неизвестная команда калибровки.";
+    char centerErrorMessage[192] = {0};
 
     switch (command.type) {
         case WebCalibrationCommandType::CENTER:
-            success = captureNeutralCenters();
+            success = captureNeutralCenters(centerErrorMessage, sizeof(centerErrorMessage));
             message = success
-                ? "Центр измерен. Теперь соберите минимумы и максимумы каналов."
-                : "Ошибка измерения центра. Проверьте сигнал и неподвижность органов управления.";
+                ? "Центр CH1–CH4 измерен. CH7/CH8 только отображаются. Теперь соберите MIN/MAX CH1–CH4."
+                : (centerErrorMessage[0] != '\0'
+                    ? centerErrorMessage
+                    : "Ошибка измерения центра CH1–CH4. Проверьте PWM и DAC.");
             break;
 
         case WebCalibrationCommandType::RANGE_START:

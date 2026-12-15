@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Arduino.h>
+#include <stdint.h>
 
 struct RadioChannelReading {
     uint16_t pulseUs = 0;
@@ -15,7 +15,13 @@ struct RadioSnapshot {
     RadioChannelReading ch4;
     RadioChannelReading ch7;
     RadioChannelReading ch8;
-    // Все используемые каналы должны иметь свежий корректный PWM.
+    // MIN/CENTER/MAX калибруются только для CH1–CH4.
+    // CH7 и CH8 только измеряются; калибровка им не нужна.
+    bool calibrationInputsValid() const {
+        return ch1.valid && ch2.valid && ch3.valid && ch4.valid;
+    }
+
+    // Общее разрешение управления по-прежнему требует все шесть каналов.
     bool allChannelsValid = false;
 };
 

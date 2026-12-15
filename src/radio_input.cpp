@@ -173,10 +173,10 @@ RadioSnapshot RadioInput::read() const {
     snapshot.ch8 = makeReading(pulseWidths[5], lastPulseTimes[5],
                                hasPulses[5], nowUs);
 
-    // Потеря любого из шести используемых PWM-каналов запрещает управление.
+    // Центр и диапазоны калибруются только по CH1–CH4.
+    // Для общего разрешения управления обязательны все шесть каналов.
     snapshot.allChannelsValid =
-        snapshot.ch1.valid && snapshot.ch2.valid &&
-        snapshot.ch3.valid && snapshot.ch4.valid &&
+        snapshot.calibrationInputsValid() &&
         snapshot.ch7.valid && snapshot.ch8.valid;
 
     return snapshot;
