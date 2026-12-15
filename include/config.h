@@ -14,6 +14,26 @@ constexpr uint32_t SERIAL_BAUD = 115200;
 constexpr uint32_t SERIAL_TELEMETRY_INTERVAL_MS = 1000;
 // Частота обновления трёх физических MCP4725 от радиоуправления.
 constexpr uint32_t DAC_UPDATE_INTERVAL_MS = 20;
+
+/* Дополнительные входы и выходы радиоуправления. */
+// Питание MCP4725 включается через SSR4 только после стартовой задержки.
+constexpr uint32_t MCP_POWER_RELAY_STARTUP_DELAY_MS = 2000;
+constexpr uint32_t MCP_POWER_SETTLE_DELAY_MS = 100;
+constexpr bool MCP_POWER_RELAY_ACTIVE_LOW = true;
+
+// Сервопривод: стандартный PWM 50 Гц, диапазон импульса 1000–2000 мкс.
+constexpr uint32_t SERVO_PWM_FREQUENCY_HZ = 50;
+constexpr uint8_t SERVO_PWM_RESOLUTION_BITS = 16;
+constexpr uint8_t SERVO_LEDC_CHANNEL = 4; // CH4/CH5 LEDC свободен; BTS7960 занимает CH6/CH7.
+constexpr uint16_t SERVO_MIN_PULSE_US = 1000;
+constexpr uint16_t SERVO_NEUTRAL_PULSE_US = 1500;
+constexpr uint16_t SERVO_MAX_PULSE_US = 2000;
+
+// CH8: положение 1000–2000 мкс задаёт предел выходного сигнала левого/правого DAC.
+// 1000 мкс = 0%, 1500 мкс = 50%, 2000 мкс = 100%.
+constexpr uint16_t RADIO_SPEED_LIMIT_MIN_US = 1000;
+constexpr uint16_t RADIO_SPEED_LIMIT_MAX_US = 2000;
+
 // MC8RE-V2 PWM: nominal 1000-2000 us; with trim/mixing may be 880-2120 us.
 // These are broad plausibility bounds, not joystick calibration endpoints.
 constexpr uint16_t RADIO_MIN_VALID_PULSE_US = 800;
