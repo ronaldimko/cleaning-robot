@@ -204,7 +204,7 @@ size_t commandLength = 0;
 void releasePowerStagePins() {
     // Силовые выходы и управляющие входы приводятся к безопасному состоянию до запуска периферии.
     // Аппаратные цепи должны независимо обеспечивать безопасное состояние.
-    // SSR4 исключён из логики: фиксируем его вход в неактивном HIGH.
+    // GPIO23 не используется: фиксируем его в неактивном HIGH.
     digitalWrite(Pins::SSR4_UNUSED, HIGH);
     pinMode(Pins::SSR4_UNUSED, OUTPUT);
 
@@ -1224,13 +1224,13 @@ void setup() {
     terminal.println("Назначение: CH1 -> STEERING | CH2 -> THROTTLE | CH3 -> BRUSH | CH4 -> ACTUATOR.");
     terminal.println("CH3 brush switch: negative / neutral / positive; neutral band +/-25%.");
     terminal.println("Нормализованные значения доступны только после успешной калибровки.");
-    terminal.println("SSR1->LEFT_TRACK GPIO16 | SSR2->RIGHT_TRACK GPIO17 | SSR3->BRUSH GPIO13 | SSR4 DISABLED (GPIO23 fixed HIGH).");
+    terminal.println("SSR1->LEFT_TRACK GPIO16 | SSR2->RIGHT_TRACK GPIO17 | SSR3->BRUSH GPIO13 | SSR4_MCP_POWER GPIO2 (2s delay) | GPIO23 UNUSED.");
     terminal.println(Config::RELAY_GPIO_OUTPUTS_ENABLED
                        ? "SSR GPIO outputs ENABLED (bench): GPIO16/17/13."
                        : "SSR GPIO outputs DISABLED: pins remain INPUT.");
     terminal.println(Config::BENCH_TEST_MODE
                        ? "BENCH MODE: SSR1-SSR3 enabled; BTS7960 EN remains LOW unless safety gates are opened."
-                       : "NORMAL MODE: SSR4 unused; BTS7960 remains protected by actuator safety gates.");
+                       : "NORMAL MODE: SSR4 supplies MCP on GPIO2 after startup delay; BTS7960 remains protected by actuator safety gates.");
     terminal.println("MCP4725 connected: I2C0 0x60 LEFT, 0x61 RIGHT; I2C1 0x61 BRUSH.");
     terminal.println("IMPORTANT: with MCP4725 VCC=5V, use bidirectional I2C level shifter: ESP32 side 3.3V.");
     terminal.println("Never connect 5V-pulled SDA/SCL directly to ESP32 GPIO.");
@@ -1314,7 +1314,7 @@ void printDiagnostics(const RadioSnapshot& snapshot,
     terminal.print(relays.ch2Reverse ? "ACTIVE" : "INACTIVE");
     terminal.print(" SSR3_CH3_GPIO13=");
     terminal.print(relays.ch3Reverse ? "ACTIVE" : "INACTIVE");
-    terminal.println(" SSR4_GPIO23=DISABLED");
+    terminal.println(" GPIO23_UNUSED=HIGH");
     terminal.print("DAC_CODES LEFT=");
     terminal.print(lastLeftDacCode);
     terminal.print(" RIGHT=");
