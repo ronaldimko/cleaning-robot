@@ -205,8 +205,8 @@ void releasePowerStagePins() {
     // Силовые выходы и управляющие входы приводятся к безопасному состоянию до запуска периферии.
     // Аппаратные цепи должны независимо обеспечивать безопасное состояние.
     // GPIO23 не используется: фиксируем его в неактивном HIGH.
-    digitalWrite(Pins::SSR4_UNUSED, HIGH);
-    pinMode(Pins::SSR4_UNUSED, OUTPUT);
+    digitalWrite(Pins::GPIO23_UNUSED, HIGH);
+    pinMode(Pins::GPIO23_UNUSED, OUTPUT);
 
     // Сначала загрузить безопасный LOW, затем перевести GPIO в OUTPUT.
     // Внешние pull-down на RPWM/LPWM/EN всё равно нужны на время reset/boot.
