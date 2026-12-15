@@ -10,6 +10,7 @@
 #include <ctype.h>
 
 #include "config.h"
+#include "terminal_output.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/portmacro.h"
 #include "freertos/queue.h"
@@ -728,26 +729,26 @@ void webServerDisable() {
         const esp_err_t stopResult = httpd_stop(httpServer);
         httpServer = nullptr;
         if (stopResult != ESP_OK) {
-            Serial.printf("Предупреждение: ошибка остановки HTTP-сервера: %s\n",
+            terminal.printf("Предупреждение: ошибка остановки HTTP-сервера: %s\n",
                           esp_err_to_name(stopResult));
         }
     }
 
     WiFi.softAPdisconnect(true);
     WiFi.mode(WIFI_OFF);
-    Serial.println("Сервисный Wi-Fi отключён.");
+    terminal.println("Сервисный Wi-Fi отключён.");
 }
 
 bool webServerBegin() {
     if (httpServer != nullptr) {
-        Serial.println("Веб-сервер уже запущен.");
+        terminal.println("Веб-сервер уже запущен.");
         return true;
     }
 
     if (calibrationCommandQueue == nullptr) {
         calibrationCommandQueue = xQueueCreate(1, sizeof(WebCalibrationCommand));
         if (calibrationCommandQueue == nullptr) {
-            Serial.println("ОШИБКА: не удалось создать очередь калибровочных команд.");
+            terminal.println("ОШИБКА: не удалось создать очередь калибровочных команд.");
             return false;
         }
     }
@@ -761,7 +762,7 @@ bool webServerBegin() {
     const IPAddress subnet(255, 255, 255, 0);
 
     if (!WiFi.softAPConfig(apIp, gateway, subnet)) {
-        Serial.println("ОШИБКА: не удалось настроить IP точки доступа Wi-Fi.");
+        terminal.println("ОШИБКА: не удалось настроить IP точки доступа Wi-Fi.");
         WiFi.mode(WIFI_OFF);
         return false;
     }
@@ -773,7 +774,7 @@ bool webServerBegin() {
                      Config::WEB_AP_CHANNEL,
                      false,
                      Config::WEB_AP_MAX_CLIENTS)) {
-        Serial.println("ОШИБКА: ESP32 не смогла запустить точку доступа Wi-Fi.");
+        terminal.println("ОШИБКА: ESP32 не смогла запустить точку доступа Wi-Fi.");
         WiFi.mode(WIFI_OFF);
         return false;
     }
@@ -789,7 +790,7 @@ bool webServerBegin() {
     const esp_err_t startResult = httpd_start(&httpServer, &serverConfig);
     if (startResult != ESP_OK) {
         httpServer = nullptr;
-        Serial.printf("ОШИБКА запуска HTTP-сервера: %s\n", esp_err_to_name(startResult));
+        terminal.printf("ОШИБКА запуска HTTP-сервера: %s\n", esp_err_to_name(startResult));
         WiFi.softAPdisconnect(true);
         WiFi.mode(WIFI_OFF);
         return false;
@@ -867,7 +868,7 @@ bool webServerBegin() {
     }
 
     if (registerResult != ESP_OK) {
-        Serial.printf("ОШИБКА регистрации веб-маршрута: %s\n", esp_err_to_name(registerResult));
+        terminal.printf("ОШИБКА регистрации веб-маршрута: %s\n", esp_err_to_name(registerResult));
         httpd_stop(httpServer);
         httpServer = nullptr;
         WiFi.softAPdisconnect(true);
@@ -876,17 +877,17 @@ bool webServerBegin() {
     }
 
     const IPAddress actualIp = WiFi.softAPIP();
-    Serial.println();
-    Serial.println("Локальная веб-панель запущена.");
-    Serial.printf("Wi-Fi SSID: %s\n", Config::WEB_AP_SSID);
-    Serial.println("Wi-Fi: открытая сеть, пароль не требуется.");
-    Serial.printf("Адрес панели: http://%u.%u.%u.%u/\n",
+    terminal.println();
+    terminal.println("Локальная веб-панель запущена.");
+    terminal.printf("Wi-Fi SSID: %s\n", Config::WEB_AP_SSID);
+    terminal.println("Wi-Fi: открытая сеть, пароль не требуется.");
+    terminal.printf("Адрес панели: http://%u.%u.%u.%u/\n",
                   static_cast<unsigned int>(actualIp[0]),
                   static_cast<unsigned int>(actualIp[1]),
                   static_cast<unsigned int>(actualIp[2]),
                   static_cast<unsigned int>(actualIp[3]));
-    Serial.println("Веб-панель: телеметрия CH1-CH4, мастер калибровки и настройки каналов.");
-    Serial.println();
+    terminal.println("Веб-панель: телеметрия CH1-CH4, мастер калибровки и настройки каналов.");
+    terminal.println();
 
     return true;
 }
