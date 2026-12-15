@@ -29,7 +29,7 @@ constexpr uint8_t I2C1_SCL = 19;
 constexpr uint8_t RELAY_CH1 = 16; // SSR1 — реверс левой гусеницы.
 constexpr uint8_t RELAY_CH2 = 17; // SSR2 — реверс правой гусеницы.
 constexpr uint8_t RELAY_CH3 = 13; // SSR3 — реверс щётки.
-constexpr uint8_t SSR4_UNUSED = 23; // GPIO23 больше не используется для реле питания MCP.
+constexpr uint8_t GPIO23_UNUSED = 23; // GPIO23 больше не используется для реле питания MCP.
 
 constexpr uint8_t ACTUATOR_RPWM = 25;
 constexpr uint8_t ACTUATOR_LPWM = 26;
