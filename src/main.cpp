@@ -424,15 +424,6 @@ bool disarmForAxisParameterChange() {
     return true;
 }
 
-const RadioChannelReading& channelAt(const RadioSnapshot& snapshot, uint8_t index) {
-    switch (index) {
-        case 0: return snapshot.ch1;
-        case 1: return snapshot.ch2;
-        case 2: return snapshot.ch3;
-        default: return snapshot.ch4;
-    }
-}
-
 void printChannel(const char* name,
                   uint8_t index,
                   const RadioChannelReading& channel) {

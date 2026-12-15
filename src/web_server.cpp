@@ -218,6 +218,8 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
 </div>
 <script>
   const el = (id) => document.getElementById(id);
+  // Исторический результат от предыдущего открытия страницы не выдаём за новую ошибку.
+  let calibrationCommandRequestedInPage = false;
 
   function formatUptime(ms) {
     const total = Math.floor(ms / 1000);
@@ -433,6 +435,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       if (!response.ok || !data.ok) {
         throw new Error(data.error || raw || ("HTTP " + response.status));
       }
+      calibrationCommandRequestedInPage = true;
       el("calOperationMessage").className = "cal-message";
       el("calOperationMessage").textContent = "Команда принята. Запрос №" + data.request_id;
       await refreshCalibrationState();
@@ -476,10 +479,20 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
         ? "Не сохранено · ARM заблокирован"
         : (data.calibration_ready ? "Профиль сохранён" : "Нет готового профиля");
 
-      const message = data.busy ? "Выполняется: " + data.message : data.message;
+      let message;
+      let messageClass = "cal-message";
+      if (data.busy) {
+        message = "Выполняется: " + data.message;
+      } else if (calibrationCommandRequestedInPage && data.request_id) {
+        message = data.message;
+        messageClass += data.last_success ? " ok" : " bad";
+      } else if (data.centers_set) {
+        message = "Центр CH1–CH4 измерен. CH7 и CH8 только измеряются и не калибруются.";
+      } else {
+        message = "Ожидание команды. Для начала нажмите «Измерить центр»; калибровать CH7 и CH8 не нужно.";
+      }
       el("calOperationMessage").textContent = message;
-      el("calOperationMessage").className = "cal-message" +
-        (data.busy ? "" : (data.last_success ? " ok" : (data.request_id ? " bad" : "")));
+      el("calOperationMessage").className = messageClass;
 
       data.axes.forEach((axis) => {
         const id = axis.id;
