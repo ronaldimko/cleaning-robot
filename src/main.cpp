@@ -9,6 +9,7 @@
 #include "pins.h"
 #include "config.h"
 #include "radio_input.h"
+#include "servo_output.h"
 #include "radio_calibration.h"
 #include "drive_control.h"
 #include "brush_control.h"
@@ -28,6 +29,7 @@ TerminalOutputDisabled terminal;
 
 namespace {
 RadioInput radioInput;
+ServoOutput servoOutput;
 TwoWire secondaryI2c(1);
 bool primaryI2cInitialized = false;
 bool secondaryI2cInitialized = false;
@@ -70,6 +72,36 @@ bool outputFaultLock = false;
 bool outputFaultRecoveryPending = false;
 uint32_t outputFaultNeutralSinceMs = 0;
 bool webServiceEnabled = false;
+bool mcpPowerRelayEnabled = false;
+
+// Реле канала 4 удерживает питание всех MCP4725 выключенным при старте.
+// GPIO2 — загрузочный (strapping) вывод ESP32: на плате вход реле
+// должен иметь аппаратный уровень OFF и не мешать загрузке контроллера.
+void setMcpPowerRelay(bool enabled) {
+    const uint8_t activeLevel = Config::MCP_POWER_RELAY_ACTIVE_LOW ? LOW : HIGH;
+    const uint8_t inactiveLevel = Config::MCP_POWER_RELAY_ACTIVE_LOW ? HIGH : LOW;
+    digitalWrite(Pins::MCP_POWER_RELAY, enabled ? activeLevel : inactiveLevel);
+    mcpPowerRelayEnabled = enabled;
+}
+
+void initializeMcpPowerRelay() {
+    const uint8_t inactiveLevel =
+        Config::MCP_POWER_RELAY_ACTIVE_LOW ? HIGH : LOW;
+    digitalWrite(Pins::MCP_POWER_RELAY, inactiveLevel);
+    pinMode(Pins::MCP_POWER_RELAY, OUTPUT);
+    mcpPowerRelayEnabled = false;
+}
+
+void enableMcpPowerAfterStartupDelay(uint32_t setupStartedAtMs) {
+    const uint32_t elapsedMs = millis() - setupStartedAtMs;
+    if (elapsedMs < Config::MCP_POWER_RELAY_STARTUP_DELAY_MS) {
+        delay(Config::MCP_POWER_RELAY_STARTUP_DELAY_MS - elapsedMs);
+    }
+
+    setMcpPowerRelay(true);
+    // Даём стабилизироваться питанию MCP4725 до первого обращения по I2C.
+    delay(Config::MCP_POWER_SETTLE_DELAY_MS);
+}
 
 // Перемычка замыкает GPIO14 на GND. Требуем пять одинаковых чтений,
 // чтобы дребезг/плохой контакт не включил точку доступа случайно.
@@ -459,7 +491,7 @@ bool captureNeutralCenters() {
     while (millis() - startMs < Config::RADIO_CENTER_CAPTURE_MS) {
         const RadioSnapshot snapshot = radioInput.read();
         if (!snapshot.allChannelsValid) {
-            terminal.println("ОШИБКА: нет корректного PWM на всех четырёх каналах. Центр не записан.");
+            terminal.println("ОШИБКА: нет корректного PWM на одном или нескольких используемых каналах. Центр не записан.");
             return false;
         }
 
@@ -564,6 +596,34 @@ uint16_t speedToDacCode(float speed) {
     return static_cast<uint16_t>(lroundf(magnitude * 4095.0f));
 }
 
+float speedLimitScaleFromRadio(const RadioChannelReading& channel) {
+    if (!channel.valid) {
+        return 0.0f;
+    }
+
+    const uint16_t boundedPulse = static_cast<uint16_t>(
+        constrain(channel.pulseUs,
+                  Config::RADIO_SPEED_LIMIT_MIN_US,
+                  Config::RADIO_SPEED_LIMIT_MAX_US));
+    const uint16_t inputRange =
+        Config::RADIO_SPEED_LIMIT_MAX_US - Config::RADIO_SPEED_LIMIT_MIN_US;
+    if (inputRange == 0) {
+        return 0.0f;
+    }
+
+    return static_cast<float>(boundedPulse - Config::RADIO_SPEED_LIMIT_MIN_US) /
+           static_cast<float>(inputRange);
+}
+
+uint16_t applyTrackDacMaximum(uint16_t requestedCode, float maximumScale) {
+    if (!isfinite(maximumScale)) {
+        return 0;
+    }
+    const float boundedScale = constrain(maximumScale, 0.0f, 1.0f);
+    return static_cast<uint16_t>(
+        lroundf(static_cast<float>(requestedCode) * boundedScale));
+}
+
 uint16_t trackSpeedToDacCode(float speed) {
     if (!isfinite(speed)) {
         return 0;
@@ -593,6 +653,7 @@ bool writeAllDacsZero() {
 bool updateRadioDacOutputs(const DriveCommand& drive,
                            const BrushCommand& brush,
                            bool permitted,
+                           float trackMaximumScale,
                            uint32_t nowMs) {
     // Ручные команды dac ... удерживают выбранные тестовые уровни,
     // пока оператор явно не отправит "dac auto".
@@ -620,8 +681,14 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
     lastDacUpdateMs = nowMs;
 
     // Скорость задаётся модулем команды, направление выбирается SSR1/SSR2/SSR3.
-    const uint16_t leftCode = trackSpeedToDacCode(drive.left);
-    const uint16_t rightCode = trackSpeedToDacCode(drive.right);
+    const uint16_t leftRequestedCode = trackSpeedToDacCode(drive.left);
+    const uint16_t rightRequestedCode = trackSpeedToDacCode(drive.right);
+    // CH8 ограничивает только максимальный сигнал гусеничных DAC.
+    // DAC щётки продолжает работать в своём полном диапазоне.
+    const uint16_t leftCode =
+        applyTrackDacMaximum(leftRequestedCode, trackMaximumScale);
+    const uint16_t rightCode =
+        applyTrackDacMaximum(rightRequestedCode, trackMaximumScale);
     const uint16_t brushCode = speedToDacCode(brush.speed);
 
     const bool leftOk = leftTrackDac.writeRaw(leftCode);
@@ -1094,10 +1161,13 @@ void pollSerialCommands() {
 } // namespace
 
 void setup() {
+    const uint32_t setupStartedAtMs = millis();
+
     // Полностью отключаем сообщения ESP-IDF; текстовый вывод приложения
     // дополнительно подавляется через TerminalOutputDisabled.
     esp_log_level_set("*", ESP_LOG_NONE);
 
+    initializeMcpPowerRelay();
     releasePowerStagePins();
 
     // Сразу после безопасной настройки выводов актуатора перевести SSR в OFF.
@@ -1111,9 +1181,11 @@ void setup() {
     delay(150);
     beginBts7960Pwm();
     radioInput.begin();
+    servoOutput.begin();
 
-    // При старте пытаемся инициализировать все три MCP4725 и записать
-    // нулевой код в volatile DAC register. EEPROM микросхем не изменяется.
+    // Питание MCP включается реле SSR4/GPIO2 через 2 секунды после старта платы.
+    // I2C и DAC инициализируются только после включения питания и короткой выдержки.
+    enableMcpPowerAfterStartupDelay(setupStartedAtMs);
     zeroAllDacsAtStartup();
 
     bool persistentOutputLock = false;
@@ -1480,6 +1552,7 @@ void loop() {
     const CalibratedChannel actuatorInput = radioCalibration.normalize(3, snapshot.ch4);
 
     const uint32_t nowMs = millis();
+    const float trackMaximumScale = speedLimitScaleFromRadio(snapshot.ch8);
     const bool allCalibratedInputsValid =
         snapshot.allChannelsValid &&
         steering.valid && throttle.valid && brushInput.valid && actuatorInput.valid;
@@ -1512,6 +1585,10 @@ void loop() {
     const bool globalPermit =
         safetyStatus.armed && !calibrationChangesPending &&
         !manualDacOverride && !outputFaultLock;
+
+    // CH7 управляет сервоприводом на GPIO4. При потере CH7 или общей
+    // блокировке сервопривод получает нейтральный импульс 1500 мкс.
+    servoOutput.update(snapshot.ch7, globalPermit && snapshot.ch7.valid);
 
     // Публикуем только диагностический снимок для веб-панели 20 раз в секунду.
     // HTTP-задача читает копию снимка и не обращается к объектам управления.
@@ -1578,7 +1655,7 @@ void loop() {
     const bool radioDacPermit =
         allCalibratedInputsValid && globalPermit && drive.valid && brush.valid;
     const bool dacOutputsHealthy =
-        updateRadioDacOutputs(drive, brush, radioDacPermit, nowMs);
+        updateRadioDacOutputs(drive, brush, radioDacPermit, trackMaximumScale, nowMs);
 
     // В стендовом режиме проверка SSR не должна зависеть от наличия всех трёх DAC:
     // это позволяет отдельно проверить релейную плату. Глобальная радиоблокировка
