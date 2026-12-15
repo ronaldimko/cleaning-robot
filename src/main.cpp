@@ -72,7 +72,6 @@ bool outputFaultLock = false;
 bool outputFaultRecoveryPending = false;
 uint32_t outputFaultNeutralSinceMs = 0;
 bool webServiceEnabled = false;
-bool mcpPowerRelayEnabled = false;
 
 // Реле канала 4 удерживает питание всех MCP4725 выключенным при старте.
 // GPIO2 — загрузочный (strapping) вывод ESP32: на плате вход реле
@@ -81,7 +80,6 @@ void setMcpPowerRelay(bool enabled) {
     const uint8_t activeLevel = Config::MCP_POWER_RELAY_ACTIVE_LOW ? LOW : HIGH;
     const uint8_t inactiveLevel = Config::MCP_POWER_RELAY_ACTIVE_LOW ? HIGH : LOW;
     digitalWrite(Pins::MCP_POWER_RELAY, enabled ? activeLevel : inactiveLevel);
-    mcpPowerRelayEnabled = enabled;
 }
 
 void initializeMcpPowerRelay() {
@@ -89,7 +87,6 @@ void initializeMcpPowerRelay() {
         Config::MCP_POWER_RELAY_ACTIVE_LOW ? HIGH : LOW;
     digitalWrite(Pins::MCP_POWER_RELAY, inactiveLevel);
     pinMode(Pins::MCP_POWER_RELAY, OUTPUT);
-    mcpPowerRelayEnabled = false;
 }
 
 void enableMcpPowerAfterStartupDelay(uint32_t setupStartedAtMs) {
@@ -1664,8 +1661,13 @@ void loop() {
     const bool relayPermit = relayControlPermit(
         globalPermit, dacOutputsHealthy, Config::BENCH_TEST_MODE);
 
+    // При минимальном ограничении CH8 (0%) не переключаем реле реверса
+    // гусениц: фактическое задание обоих траковых DAC равно нулю.
+    const float relayLeftSpeed = trackMaximumScale > 0.0f ? drive.left : 0.0f;
+    const float relayRightSpeed = trackMaximumScale > 0.0f ? drive.right : 0.0f;
+
     const RelayRequests relayRequests = mapRelayRequests(
-        drive.left, drive.right,
+        relayLeftSpeed, relayRightSpeed,
         brush.reverse,
         allCalibratedInputsValid && drive.valid && brush.valid,
         relayPermit,
