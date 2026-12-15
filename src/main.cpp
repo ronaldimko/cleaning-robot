@@ -4,6 +4,7 @@
 #include <math.h>
 #include <Wire.h>
 #include <Preferences.h>
+#include <esp_log.h>
 
 #include "pins.h"
 #include "config.h"
@@ -17,10 +18,13 @@
 #include "relay_mapping.h"
 #include "mcp4725_dac.h"
 #include "web_server.h"
+#include "terminal_output.h"
 
 #if __has_include(<esp_arduino_version.h>)
 #include <esp_arduino_version.h>
 #endif
+
+TerminalOutputDisabled terminal;
 
 namespace {
 RadioInput radioInput;
@@ -133,7 +137,7 @@ bool readPersistentOutputFaultLock(bool& locked) {
 bool markCalibrationChangesPending() {
     calibrationChangesPending = true;
     if (!writePersistentCalibrationLock(true)) {
-        Serial.println("ОШИБКА: не удалось сохранить блокировку калибровки в NVS. Операция отменена.");
+        terminal.println("ОШИБКА: не удалось сохранить блокировку калибровки в NVS. Операция отменена.");
         return false;
     }
     return true;
@@ -142,7 +146,7 @@ bool markCalibrationChangesPending() {
 bool clearCalibrationChangesPending() {
     if (!writePersistentCalibrationLock(false)) {
         calibrationChangesPending = true;
-        Serial.println("ОШИБКА: новый профиль записан, но не удалось снять блокировку NVS. Повторите сохранение.");
+        terminal.println("ОШИБКА: новый профиль записан, но не удалось снять блокировку NVS. Повторите сохранение.");
         return false;
     }
     calibrationChangesPending = false;
@@ -222,11 +226,11 @@ bool beginBts7960Pwm() {
     if (!btsPwmReady) {
         digitalWrite(Pins::ACTUATOR_RPWM, LOW);
         digitalWrite(Pins::ACTUATOR_LPWM, LOW);
-        Serial.println("ОШИБКА: не удалось настроить PWM RPWM/LPWM BTS7960.");
+        terminal.println("ОШИБКА: не удалось настроить PWM RPWM/LPWM BTS7960.");
         return false;
     }
 
-    Serial.println("BTS7960 PWM GPIO25/26: 20 кГц, 8 бит; GPIO27 R_EN/L_EN удерживается LOW.");
+    terminal.println("BTS7960 PWM GPIO25/26: 20 кГц, 8 бит; GPIO27 R_EN/L_EN удерживается LOW.");
     return true;
 }
 
@@ -261,11 +265,11 @@ void startBts7960IoTest() {
     // Self-test проверяет только PWM-проводники. EN остаётся LOW,
     // поэтому силовой мост BTS7960 не должен включаться.
     if (!btsPwmReady) {
-        Serial.println("BTS IO TEST невозможен: PWM GPIO25/26 не инициализирован.");
+        terminal.println("BTS IO TEST невозможен: PWM GPIO25/26 не инициализирован.");
         return;
     }
     if (Config::ACTUATOR_OUTPUTS_ENABLED) {
-        Serial.println("BTS IO TEST запрещён, пока включено обычное управление актуатором.");
+        terminal.println("BTS IO TEST запрещён, пока включено обычное управление актуатором.");
         return;
     }
 
@@ -274,15 +278,15 @@ void startBts7960IoTest() {
     btsIoTestStageStartedMs = millis();
     digitalWrite(Pins::ACTUATOR_ENABLE, LOW);
     writeBts7960Pwm(BTS7960_IO_TEST_DUTY, 0);
-    Serial.println("BTS IO TEST: GPIO25=20kHz/25%, GPIO26=0%; GPIO27 EN=LOW. Затем будет проверен GPIO26.");
-    Serial.println("ВАЖНО: питание VS силовой части BTS7960 и мотор отключить; это тест логических сигналов.");
+    terminal.println("BTS IO TEST: GPIO25=20kHz/25%, GPIO26=0%; GPIO27 EN=LOW. Затем будет проверен GPIO26.");
+    terminal.println("ВАЖНО: питание VS силовой части BTS7960 и мотор отключить; это тест логических сигналов.");
 }
 
 void stopBts7960IoTest() {
     btsIoTestActive = false;
     btsIoTestStage = 0;
     forceBts7960Safe();
-    Serial.println("BTS IO TEST остановлен; GPIO25/26=0, GPIO27 EN=LOW.");
+    terminal.println("BTS IO TEST остановлен; GPIO25/26=0, GPIO27 EN=LOW.");
 }
 
 void serviceBts7960IoTest(uint32_t nowMs) {
@@ -296,12 +300,12 @@ void serviceBts7960IoTest(uint32_t nowMs) {
     if (btsIoTestStage == 0) {
         writeBts7960Pwm(0, BTS7960_IO_TEST_DUTY);
         btsIoTestStage = 1;
-        Serial.println("BTS IO TEST: GPIO25=0%, GPIO26=20kHz/25%; GPIO27 EN=LOW.");
+        terminal.println("BTS IO TEST: GPIO25=0%, GPIO26=20kHz/25%; GPIO27 EN=LOW.");
         return;
     }
 
     stopBts7960IoTest();
-    Serial.println("BTS IO TEST завершён. Проверены оба PWM-сигнала; силовой мост не разрешался.");
+    terminal.println("BTS IO TEST завершён. Проверены оба PWM-сигнала; силовой мост не разрешался.");
 }
 
 void updateBts7960Outputs(const ActuatorCommand& command,
@@ -353,10 +357,10 @@ bool disarmForCalibrationChange() {
         dacDevicesReady = false;
         calibrationChangesPending = true;
         if (!writePersistentCalibrationLock(true)) {
-            Serial.println("ПРЕДУПРЕЖДЕНИЕ: не удалось записать блокировку DAC в NVS.");
+            terminal.println("ПРЕДУПРЕЖДЕНИЕ: не удалось записать блокировку DAC в NVS.");
         }
         radioCalibration.invalidate();
-        Serial.println("ОШИБКА: DAC не подтвердили ноль. Радиоуправление заблокировано; проверьте I2C/DAC.");
+        terminal.println("ОШИБКА: DAC не подтвердили ноль. Радиоуправление заблокировано; проверьте I2C/DAC.");
         return false;
     }
     return true;
@@ -380,9 +384,9 @@ bool disarmForAxisParameterChange() {
         dacDevicesReady = false;
         outputFaultLock = true;
         if (!writePersistentOutputFaultLock(true)) {
-            Serial.println("ОШИБКА: не удалось сохранить блокировку силовых выходов в NVS.");
+            terminal.println("ОШИБКА: не удалось сохранить блокировку силовых выходов в NVS.");
         }
-        Serial.println("ОШИБКА: DAC не подтвердили ноль. Калибровка сохранена без изменений, все силовые выходы заблокированы.");
+        terminal.println("ОШИБКА: DAC не подтвердили ноль. Калибровка сохранена без изменений, все силовые выходы заблокированы.");
         return false;
     }
     return true;
@@ -400,35 +404,35 @@ const RadioChannelReading& channelAt(const RadioSnapshot& snapshot, uint8_t inde
 void printChannel(const char* name,
                   uint8_t index,
                   const RadioChannelReading& channel) {
-    Serial.print(name);
-    Serial.print('=');
+    terminal.print(name);
+    terminal.print('=');
 
     if (!channel.valid) {
-        Serial.print("INVALID");
+        terminal.print("INVALID");
         if (channel.pulseUs != 0) {
-            Serial.print(" last=");
-            Serial.print(channel.pulseUs);
-            Serial.print("us age=");
-            Serial.print(channel.ageMs);
-            Serial.print("ms");
+            terminal.print(" last=");
+            terminal.print(channel.pulseUs);
+            terminal.print("us age=");
+            terminal.print(channel.ageMs);
+            terminal.print("ms");
         }
         return;
     }
 
-    Serial.print(channel.pulseUs);
-    Serial.print("us");
+    terminal.print(channel.pulseUs);
+    terminal.print("us");
 
     if (radioCalibration.isReady()) {
         const CalibratedChannel calibrated = radioCalibration.normalize(index, channel);
-        Serial.print(" [");
+        terminal.print(" [");
         if (calibrated.valid) {
-            Serial.print(calibrated.value, 3);
+            terminal.print(calibrated.value, 3);
         } else {
-            Serial.print("INVALID");
+            terminal.print("INVALID");
         }
-        Serial.print(']');
+        terminal.print(']');
     } else {
-        Serial.print(" [UNCAL]");
+        terminal.print(" [UNCAL]");
     }
 }
 
@@ -449,13 +453,13 @@ bool captureNeutralCenters() {
     uint16_t maximums[4] = {0, 0, 0, 0};
     uint16_t samples = 0;
 
-    Serial.println("Калибровка нейтрали: не трогайте органы управления...");
+    terminal.println("Калибровка нейтрали: не трогайте органы управления...");
     const uint32_t startMs = millis();
 
     while (millis() - startMs < Config::RADIO_CENTER_CAPTURE_MS) {
         const RadioSnapshot snapshot = radioInput.read();
         if (!snapshot.allChannelsValid) {
-            Serial.println("ОШИБКА: нет корректного PWM на всех четырёх каналах. Центр не записан.");
+            terminal.println("ОШИБКА: нет корректного PWM на всех четырёх каналах. Центр не записан.");
             return false;
         }
 
@@ -471,7 +475,7 @@ bool captureNeutralCenters() {
     }
 
     if (samples < 50) {
-        Serial.println("ОШИБКА: недостаточно измерений для определения нейтрали.");
+        terminal.println("ОШИБКА: недостаточно измерений для определения нейтрали.");
         return false;
     }
 
@@ -479,34 +483,34 @@ bool captureNeutralCenters() {
     for (uint8_t i = 0; i < 4; ++i) {
         const uint16_t jitter = maximums[i] - minimums[i];
         if (jitter > Config::RADIO_CENTER_MAX_JITTER_US) {
-            Serial.print("ОШИБКА: CH");
-            Serial.print(i + 1);
-            Serial.print(" нестабилен в нейтрали, разброс ");
-            Serial.print(jitter);
-            Serial.println(" мкс. Повторите при неподвижных органах управления.");
+            terminal.print("ОШИБКА: CH");
+            terminal.print(i + 1);
+            terminal.print(" нестабилен в нейтрали, разброс ");
+            terminal.print(jitter);
+            terminal.println(" мкс. Повторите при неподвижных органах управления.");
             return false;
         }
         centers[i] = static_cast<uint16_t>((sums[i] + samples / 2U) / samples);
     }
 
     if (!radioCalibration.setCenters(centers)) {
-        Serial.println("ОШИБКА: измеренные значения нейтрали вне допустимого диапазона.");
+        terminal.println("ОШИБКА: измеренные значения нейтрали вне допустимого диапазона.");
         return false;
     }
 
     if (!disarmForCalibrationChange()) {
-        Serial.println("ОШИБКА: после измерения центра DAC не подтвердили ноль. Центр не принят.");
+        terminal.println("ОШИБКА: после измерения центра DAC не подтвердили ноль. Центр не принят.");
         return false;
     }
-    Serial.println("Нейтраль записана:");
+    terminal.println("Нейтраль записана:");
     for (uint8_t i = 0; i < 4; ++i) {
-        Serial.print("CH");
-        Serial.print(i + 1);
-        Serial.print(" center=");
-        Serial.print(centers[i]);
-        Serial.println(" us");
+        terminal.print("CH");
+        terminal.print(i + 1);
+        terminal.print(" center=");
+        terminal.print(centers[i]);
+        terminal.println(" us");
     }
-    Serial.println("Следующая команда: cal range start");
+    terminal.println("Следующая команда: cal range start");
     return true;
 }
 
@@ -516,7 +520,7 @@ bool initializeI2cBuses() {
         primaryI2cInitialized =
             Wire.begin(Pins::I2C0_SDA, Pins::I2C0_SCL, 100000);
         if (!primaryI2cInitialized) {
-            Serial.println("ОШИБКА запуска I2C0 (GPIO21/22).");
+            terminal.println("ОШИБКА запуска I2C0 (GPIO21/22).");
         }
     }
 
@@ -524,7 +528,7 @@ bool initializeI2cBuses() {
         secondaryI2cInitialized =
             secondaryI2c.begin(Pins::I2C1_SDA, Pins::I2C1_SCL, 100000);
         if (!secondaryI2cInitialized) {
-            Serial.println("ОШИБКА запуска I2C1 (GPIO18/19).");
+            terminal.println("ОШИБКА запуска I2C1 (GPIO18/19).");
         }
     }
 
@@ -534,7 +538,7 @@ bool initializeI2cBuses() {
 
 bool initializeDacDevices() {
     if (!initializeI2cBuses()) {
-        Serial.println("ОШИБКА: обе I2C-шины недоступны.");
+        terminal.println("ОШИБКА: обе I2C-шины недоступны.");
         return false;
     }
 
@@ -542,12 +546,12 @@ bool initializeDacDevices() {
     const bool rightFound = primaryI2cInitialized && rightTrackDac.begin(Wire, 0x61);
     const bool brushFound = secondaryI2cInitialized && brushDac.begin(secondaryI2c, 0x61);
 
-    Serial.print("MCP4725 LEFT I2C0/0x60: ");
-    Serial.println(leftFound ? "FOUND" : "NOT FOUND");
-    Serial.print("MCP4725 RIGHT I2C0/0x61: ");
-    Serial.println(rightFound ? "FOUND" : "NOT FOUND");
-    Serial.print("MCP4725 BRUSH I2C1/0x61: ");
-    Serial.println(brushFound ? "FOUND" : "NOT FOUND");
+    terminal.print("MCP4725 LEFT I2C0/0x60: ");
+    terminal.println(leftFound ? "FOUND" : "NOT FOUND");
+    terminal.print("MCP4725 RIGHT I2C0/0x61: ");
+    terminal.println(rightFound ? "FOUND" : "NOT FOUND");
+    terminal.print("MCP4725 BRUSH I2C1/0x61: ");
+    terminal.println(brushFound ? "FOUND" : "NOT FOUND");
 
     return leftFound && rightFound && brushFound;
 }
@@ -602,7 +606,7 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
         if (radioDacWasEnabled) {
             if (!writeAllDacsZero()) {
                 dacDevicesReady = false;
-                Serial.println("ОШИБКА: не удалось сбросить DAC при снятии разрешения.");
+                terminal.println("ОШИБКА: не удалось сбросить DAC при снятии разрешения.");
             }
             radioDacWasEnabled = false;
         }
@@ -629,7 +633,7 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
         writeAllDacsZero();
         dacDevicesReady = false;
         radioDacWasEnabled = false;
-        Serial.println("ОШИБКА записи DAC: все аналоговые задания сброшены; проверьте I2C.");
+        terminal.println("ОШИБКА записи DAC: все аналоговые задания сброшены; проверьте I2C.");
         return false;
     }
 
@@ -642,14 +646,14 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
 
 bool writeDacCode(Mcp4725Dac& dac, const char* name, uint16_t code) {
     const bool ok = dac.writeRaw(code);
-    Serial.print("DAC ");
-    Serial.print(name);
-    Serial.print(" code=");
-    Serial.print(code);
-    Serial.print("/4095 (");
-    Serial.print((static_cast<float>(code) * 100.0f) / 4095.0f, 1);
-    Serial.print("%): ");
-    Serial.println(ok ? "WRITE OK" : "WRITE FAILED - check I2C/address/power");
+    terminal.print("DAC ");
+    terminal.print(name);
+    terminal.print(" code=");
+    terminal.print(code);
+    terminal.print("/4095 (");
+    terminal.print((static_cast<float>(code) * 100.0f) / 4095.0f, 1);
+    terminal.print("%): ");
+    terminal.println(ok ? "WRITE OK" : "WRITE FAILED - check I2C/address/power");
     return ok;
 }
 
@@ -663,20 +667,20 @@ void zeroAllDacsAtStartup() {
     const bool brushZero = brushDac.writeRaw(0);
     dacDevicesReady = dacDevicesReady && leftZero && rightZero && brushZero;
 
-    Serial.println("MCP4725 startup zero:");
-    Serial.print("  LEFT: "); Serial.println(leftZero ? "OK" : "NO ACK");
-    Serial.print("  RIGHT: "); Serial.println(rightZero ? "OK" : "NO ACK");
-    Serial.print("  BRUSH: "); Serial.println(brushZero ? "OK" : "NO ACK");
+    terminal.println("MCP4725 startup zero:");
+    terminal.print("  LEFT: "); terminal.println(leftZero ? "OK" : "NO ACK");
+    terminal.print("  RIGHT: "); terminal.println(rightZero ? "OK" : "NO ACK");
+    terminal.print("  BRUSH: "); terminal.println(brushZero ? "OK" : "NO ACK");
 }
 
 void printDacStatus() {
-    Serial.println("MCP4725 status:");
-    Serial.print("  LEFT  I2C0 GPIO21/22 addr=0x60: ");
-    Serial.println(leftTrackDac.probe() ? "ACK" : "NO ACK");
-    Serial.print("  RIGHT I2C0 GPIO21/22 addr=0x61: ");
-    Serial.println(rightTrackDac.probe() ? "ACK" : "NO ACK");
-    Serial.print("  BRUSH I2C1 GPIO18/19 addr=0x61: ");
-    Serial.println(brushDac.probe() ? "ACK" : "NO ACK");
+    terminal.println("MCP4725 status:");
+    terminal.print("  LEFT  I2C0 GPIO21/22 addr=0x60: ");
+    terminal.println(leftTrackDac.probe() ? "ACK" : "NO ACK");
+    terminal.print("  RIGHT I2C0 GPIO21/22 addr=0x61: ");
+    terminal.println(rightTrackDac.probe() ? "ACK" : "NO ACK");
+    terminal.print("  BRUSH I2C1 GPIO18/19 addr=0x61: ");
+    terminal.println(brushDac.probe() ? "ACK" : "NO ACK");
     dacDevicesReady = leftTrackDac.isReady() && rightTrackDac.isReady() &&
                       brushDac.isReady();
 }
@@ -691,29 +695,29 @@ bool writeNamedDac(const char* name, uint16_t code) {
     if (strcmp(name, "brush") == 0) {
         return writeDacCode(brushDac, "BRUSH", code);
     }
-    Serial.println("Неизвестный DAC. Используйте left, right или brush.");
+    terminal.println("Неизвестный DAC. Используйте left, right или brush.");
     return false;
 }
 
 void scanI2cBus(TwoWire& bus, const char* busName) {
-    Serial.print("I2C ");
-    Serial.print(busName);
-    Serial.println(" scan:");
+    terminal.print("I2C ");
+    terminal.print(busName);
+    terminal.println(" scan:");
 
     uint8_t found = 0;
     for (uint8_t address = 0x03; address <= 0x77; ++address) {
         bus.beginTransmission(address);
         const uint8_t error = bus.endTransmission();
         if (error == 0) {
-            Serial.print("  найден адрес 0x");
-            if (address < 0x10) Serial.print('0');
-            Serial.println(address, HEX);
+            terminal.print("  найден адрес 0x");
+            if (address < 0x10) terminal.print('0');
+            terminal.println(address, HEX);
             ++found;
         }
     }
 
     if (found == 0) {
-        Serial.println("  устройства не обнаружены");
+        terminal.println("  устройства не обнаружены");
     }
 }
 
@@ -728,64 +732,64 @@ void scanI2cBuses() {
         scanI2cBus(secondaryI2c, "1 (GPIO18/19)");
     }
 
-    Serial.println("Сканирование завершено. Запись в DAC не выполнялась.");
+    terminal.println("Сканирование завершено. Запись в DAC не выполнялась.");
 }
 
 void printCalibrationStatus() {
-    Serial.println();
-    Serial.print("Калибровка: ");
-    Serial.println(radioCalibration.isReady() ? "ГОТОВА" : "НЕ ЗАВЕРШЕНА");
+    terminal.println();
+    terminal.print("Калибровка: ");
+    terminal.println(radioCalibration.isReady() ? "ГОТОВА" : "НЕ ЗАВЕРШЕНА");
 
     if (radioCalibration.isCapturingRange()) {
-        Serial.println("Сбор крайних значений: АКТИВЕН");
+        terminal.println("Сбор крайних значений: АКТИВЕН");
     }
 
     for (uint8_t i = 0; i < 4; ++i) {
         const AxisCalibration& axis = radioCalibration.getAxis(i);
-        Serial.print("CH");
-        Serial.print(i + 1);
-        Serial.print(": min=");
-        Serial.print(axis.minUs);
-        Serial.print(" center=");
-        Serial.print(axis.centerUs);
-        Serial.print(" max=");
-        Serial.print(axis.maxUs);
-        Serial.print(" deadband=");
-        Serial.print(axis.deadband, 3);
-        Serial.print(" invert=");
-        Serial.println(axis.inverted ? "ON" : "OFF");
+        terminal.print("CH");
+        terminal.print(i + 1);
+        terminal.print(": min=");
+        terminal.print(axis.minUs);
+        terminal.print(" center=");
+        terminal.print(axis.centerUs);
+        terminal.print(" max=");
+        terminal.print(axis.maxUs);
+        terminal.print(" deadband=");
+        terminal.print(axis.deadband, 3);
+        terminal.print(" invert=");
+        terminal.println(axis.inverted ? "ON" : "OFF");
     }
-    Serial.println();
+    terminal.println();
 }
 
 void printHelp() {
-    Serial.println();
-    Serial.println("Команды калибровки:");
-    Serial.println("  help                         - показать команды");
-    Serial.println("  cal status                   - показать настройки");
-    Serial.println("  cal center                   - измерить нейтраль всех CH1-CH4 (2 секунды)");
-    Serial.println("  cal range start              - начать запись минимумов и максимумов");
-    Serial.println("  cal range stop               - завершить проверку диапазонов");
-    Serial.println("  cal deadband <1-4> <значение> - CH3: 0.25–0.40; остальные каналы: 0.00–0.20");
-    Serial.println("  cal invert <1-4> <on|off>    - инвертировать направление канала");
-    Serial.println("  cal save                     - сохранить калибровку в NVS");
-    Serial.println("  cal reset                    - удалить сохранённую калибровку");
-    Serial.println("  i2c scan                     - поиск I2C-адресов (без записи в DAC)");
-    Serial.println("  dac status                   - проверить три MCP4725");
-    Serial.println("  dac zero                     - записать ноль во все три DAC");
-    Serial.println("  dac left <0-4095>            - задать тестовый код левого DAC");
-    Serial.println("  dac right <0-4095>           - задать тестовый код правого DAC");
-    Serial.println("  dac brush <0-4095>           - задать тестовый код DAC щётки");
-    Serial.println("  dac all <0-4095>             - задать одинаковый тестовый код всем DAC");
-    Serial.println("  dac auto                     - вернуть автоматическое управление от CH1-CH3");
-    Serial.println("  bts io test                  - проверить PWM GPIO25/26 при GPIO27 EN=LOW");
-    Serial.println("  bts io stop                  - остановить тест BTS7960 и установить безопасные уровни");
-    Serial.println("ТЕСТ DAC: моторные контроллеры и двигатели должны быть физически отключены.");
-    Serial.println();
-    Serial.println("Порядок: cal center -> cal range start -> пройти полный ход каждого органа");
-    Serial.println("управления -> cal range stop -> cal status -> cal save.");
-    Serial.println("Во время cal range start двигайте каждый орган до обоих крайних положений.");
-    Serial.println();
+    terminal.println();
+    terminal.println("Команды калибровки:");
+    terminal.println("  help                         - показать команды");
+    terminal.println("  cal status                   - показать настройки");
+    terminal.println("  cal center                   - измерить нейтраль всех CH1-CH4 (2 секунды)");
+    terminal.println("  cal range start              - начать запись минимумов и максимумов");
+    terminal.println("  cal range stop               - завершить проверку диапазонов");
+    terminal.println("  cal deadband <1-4> <значение> - CH3: 0.25–0.40; остальные каналы: 0.00–0.20");
+    terminal.println("  cal invert <1-4> <on|off>    - инвертировать направление канала");
+    terminal.println("  cal save                     - сохранить калибровку в NVS");
+    terminal.println("  cal reset                    - удалить сохранённую калибровку");
+    terminal.println("  i2c scan                     - поиск I2C-адресов (без записи в DAC)");
+    terminal.println("  dac status                   - проверить три MCP4725");
+    terminal.println("  dac zero                     - записать ноль во все три DAC");
+    terminal.println("  dac left <0-4095>            - задать тестовый код левого DAC");
+    terminal.println("  dac right <0-4095>           - задать тестовый код правого DAC");
+    terminal.println("  dac brush <0-4095>           - задать тестовый код DAC щётки");
+    terminal.println("  dac all <0-4095>             - задать одинаковый тестовый код всем DAC");
+    terminal.println("  dac auto                     - вернуть автоматическое управление от CH1-CH3");
+    terminal.println("  bts io test                  - проверить PWM GPIO25/26 при GPIO27 EN=LOW");
+    terminal.println("  bts io stop                  - остановить тест BTS7960 и установить безопасные уровни");
+    terminal.println("ТЕСТ DAC: моторные контроллеры и двигатели должны быть физически отключены.");
+    terminal.println();
+    terminal.println("Порядок: cal center -> cal range start -> пройти полный ход каждого органа");
+    terminal.println("управления -> cal range stop -> cal status -> cal save.");
+    terminal.println("Во время cal range start двигайте каждый орган до обоих крайних положений.");
+    terminal.println();
 }
 
 void handleCommand(const char* rawCommand) {
@@ -846,13 +850,13 @@ void handleCommand(const char* rawCommand) {
                 manualDacOverride = false;
                 radioDacWasEnabled = false;
                 radioSafety.reset();
-                Serial.println("Автоматический режим DAC включён. Повторное разрешение только после нейтрали 250 мс.");
+                terminal.println("Автоматический режим DAC включён. Повторное разрешение только после нейтрали 250 мс.");
             } else {
                 manualDacOverride = true;
                 calibrationChangesPending = true;
                 writePersistentCalibrationLock(true);
                 radioCalibration.invalidate();
-                Serial.println("Автоматический режим не включён: DAC не подтвердили ноль; все выходы остаются заблокированы.");
+                terminal.println("Автоматический режим не включён: DAC не подтвердили ноль; все выходы остаются заблокированы.");
             }
             return;
         }
@@ -860,7 +864,7 @@ void handleCommand(const char* rawCommand) {
         // DAC-команды переведены в ручной тестовый режим.
         // Сначала снять радиоуправление и обнулить все каналы, затем задать тестовый код.
         if (!disarmForCalibrationChange()) {
-            Serial.println("Тест DAC запрещён: не удалось подтвердить нулевые значения всех каналов.");
+            terminal.println("Тест DAC запрещён: не удалось подтвердить нулевые значения всех каналов.");
             return;
         }
         manualDacOverride = true;
@@ -872,13 +876,13 @@ void handleCommand(const char* rawCommand) {
             calibrationChangesPending = true;
             writePersistentCalibrationLock(true);
             radioCalibration.invalidate();
-            Serial.println("Тест DAC остановлен: DAC не подтвердили ноль; все выходы остаются заблокированы.");
+            terminal.println("Тест DAC остановлен: DAC не подтвердили ноль; все выходы остаются заблокированы.");
             return;
         }
 
         if (command == "dac zero") {
             const bool ok = writeAllDacsZero();
-            Serial.println(ok ? "Все DAC установлены в ноль; ручной режим активен."
+            terminal.println(ok ? "Все DAC установлены в ноль; ручной режим активен."
                               : "Ошибка записи нуля в один или несколько DAC.");
             return;
         }
@@ -887,7 +891,7 @@ void handleCommand(const char* rawCommand) {
         int requestedCode = -1;
         if (sscanf(command.c_str(), "dac %11s %d", dacName, &requestedCode) == 2) {
             if (requestedCode < 0 || requestedCode > 4095) {
-                Serial.println("Код DAC должен быть в диапазоне 0..4095.");
+                terminal.println("Код DAC должен быть в диапазоне 0..4095.");
                 return;
             }
 
@@ -896,7 +900,7 @@ void handleCommand(const char* rawCommand) {
                 const bool leftOk = writeDacCode(leftTrackDac, "LEFT", code);
                 const bool rightOk = writeDacCode(rightTrackDac, "RIGHT", code);
                 const bool brushOk = writeDacCode(brushDac, "BRUSH", code);
-                Serial.println((leftOk && rightOk && brushOk)
+                terminal.println((leftOk && rightOk && brushOk)
                                    ? "Все три DAC записаны; ручной режим активен."
                                    : "Не все DAC подтвердили запись; проверьте I2C.");
             } else {
@@ -905,7 +909,7 @@ void handleCommand(const char* rawCommand) {
             return;
         }
 
-        Serial.println("Команды: dac status | dac zero | dac auto | dac left/right/brush <0..4095> | dac all <0..4095>");
+        terminal.println("Команды: dac status | dac zero | dac auto | dac left/right/brush <0..4095> | dac all <0..4095>");
         return;
     }
 
@@ -916,65 +920,65 @@ void handleCommand(const char* rawCommand) {
 
     if (command == "cal range start") {
         if (!radioCalibration.hasCenters()) {
-            Serial.println("Сначала выполните успешную команду cal center.");
+            terminal.println("Сначала выполните успешную команду cal center.");
             return;
         }
         if (!disarmForCalibrationChange()) {
-            Serial.println("Сбор диапазонов запрещён: DAC не подтвердили ноль.");
+            terminal.println("Сбор диапазонов запрещён: DAC не подтвердили ноль.");
             return;
         }
         if (!markCalibrationChangesPending()) {
             return;
         }
         if (!radioCalibration.beginRangeCapture()) {
-            Serial.println("Сначала выполните успешную команду cal center.");
+            terminal.println("Сначала выполните успешную команду cal center.");
             return;
         }
         lastRangeNoticeMs = millis();
-        Serial.println("Сбор диапазонов начат. Медленно переместите CH1-CH4 до обоих крайних положений.");
-        Serial.println("Когда все четыре канала прошли полный ход, отправьте: cal range stop");
+        terminal.println("Сбор диапазонов начат. Медленно переместите CH1-CH4 до обоих крайних положений.");
+        terminal.println("Когда все четыре канала прошли полный ход, отправьте: cal range stop");
         return;
     }
 
     if (command == "cal range stop") {
         if (!radioCalibration.isCapturingRange()) {
-            Serial.println("Сбор диапазонов не запущен. Выполните cal range start.");
+            terminal.println("Сбор диапазонов не запущен. Выполните cal range start.");
             return;
         }
         if (!disarmForCalibrationChange()) {
-            Serial.println("Проверка диапазона остановлена: DAC не подтвердили ноль; калибровка заблокирована.");
+            terminal.println("Проверка диапазона остановлена: DAC не подтвердили ноль; калибровка заблокирована.");
             return;
         }
         if (!markCalibrationChangesPending()) {
             return;
         }
         if (radioCalibration.finishRangeCapture()) {
-            Serial.println("Диапазоны проверены. Выполните cal status, затем cal save.");
+            terminal.println("Диапазоны проверены. Выполните cal status, затем cal save.");
         } else {
-            Serial.println("ОШИБКА: диапазон одного или нескольких каналов недостаточен либо нейтраль не находится между крайними значениями.");
-            Serial.println("Повторите cal range start и пройдите полный ход каждого органа управления.");
+            terminal.println("ОШИБКА: диапазон одного или нескольких каналов недостаточен либо нейтраль не находится между крайними значениями.");
+            terminal.println("Повторите cal range start и пройдите полный ход каждого органа управления.");
         }
         return;
     }
 
     if (command == "cal save") {
         if (!radioCalibration.isReady()) {
-            Serial.println("Сохранение невозможно: сначала завершите cal center и cal range.");
+            terminal.println("Сохранение невозможно: сначала завершите cal center и cal range.");
             return;
         }
         // Запись NVS может временно задержать цикл: сохраняем только после
         // снятия ARM и принудительного отключения доступных релейных выходов.
         if (!disarmForCalibrationChange()) {
-            Serial.println("Сохранение отменено: DAC не подтвердили ноль, калибровка заблокирована.");
+            terminal.println("Сохранение отменено: DAC не подтвердили ноль, калибровка заблокирована.");
             return;
         }
         if (!markCalibrationChangesPending()) {
             return;
         }
         if (radioCalibration.save() && clearCalibrationChangesPending()) {
-            Serial.println("Калибровка сохранена во внутреннюю память ESP32 (NVS); блокировка снята.");
+            terminal.println("Калибровка сохранена во внутреннюю память ESP32 (NVS); блокировка снята.");
         } else {
-            Serial.println("ОШИБКА: калибровка не готова или запись в NVS не удалась. Выполните cal status.");
+            terminal.println("ОШИБКА: калибровка не готова или запись в NVS не удалась. Выполните cal status.");
         }
         return;
     }
@@ -986,9 +990,9 @@ void handleCommand(const char* rawCommand) {
         }
         const bool nvsCleared = radioCalibration.reset();
         if (nvsCleared) {
-            Serial.println("Калибровка удалена из NVS и из оперативной памяти.");
+            terminal.println("Калибровка удалена из NVS и из оперативной памяти.");
         } else {
-            Serial.println("ВНИМАНИЕ: калибровка очищена из RAM, но очистка NVS не подтверждена.");
+            terminal.println("ВНИМАНИЕ: калибровка очищена из RAM, но очистка NVS не подтверждена.");
         }
         return;
     }
@@ -997,23 +1001,23 @@ void handleCommand(const char* rawCommand) {
     float deadband = 0.0f;
     if (sscanf(command.c_str(), "cal deadband %d %f", &channelNumber, &deadband) == 2) {
         if (channelNumber < 1 || channelNumber > 4) {
-            Serial.println("Номер канала должен быть от 1 до 4.");
+            terminal.println("Номер канала должен быть от 1 до 4.");
         } else {
             const float minAllowed = channelNumber == 3 ? 0.25f : 0.0f;
             const float maxAllowed = channelNumber == 3 ? 0.40f : 0.20f;
             if (!radioCalibration.isReady()) {
-                Serial.println("Сначала выполните полную калибровку каналов.");
+                terminal.println("Сначала выполните полную калибровку каналов.");
                 return;
             }
             if (!isfinite(deadband) || deadband < minAllowed || deadband > maxAllowed) {
-                Serial.println(channelNumber == 3
+                terminal.println(channelNumber == 3
                     ? "Ошибка: для CH3 мёртвая зона должна быть 0.25–0.40."
                     : "Ошибка: для CH1/CH2/CH4 мёртвая зона должна быть 0.00–0.20.");
                 return;
             }
             // Сначала снять разрешение и подтвердить нулевые значения DAC.
             if (!disarmForCalibrationChange()) {
-                Serial.println("Изменение отменено: DAC не подтвердили ноль.");
+                terminal.println("Изменение отменено: DAC не подтвердили ноль.");
                 return;
             }
             if (!markCalibrationChangesPending()) {
@@ -1021,9 +1025,9 @@ void handleCommand(const char* rawCommand) {
             }
             if (radioCalibration.setDeadband(
                     static_cast<uint8_t>(channelNumber - 1), deadband)) {
-                Serial.println("Мёртвая зона изменена. Для сохранения выполните cal save.");
+                terminal.println("Мёртвая зона изменена. Для сохранения выполните cal save.");
             } else {
-                Serial.println(channelNumber == 3
+                terminal.println(channelNumber == 3
                     ? "Ошибка: для CH3 мёртвая зона должна быть 0.25–0.40."
                     : "Ошибка: для CH1/CH2/CH4 мёртвая зона должна быть 0.00–0.20.");
             }
@@ -1034,17 +1038,17 @@ void handleCommand(const char* rawCommand) {
     char invertText[8] = {0};
     if (sscanf(command.c_str(), "cal invert %d %7s", &channelNumber, invertText) == 2) {
         if (channelNumber < 1 || channelNumber > 4) {
-            Serial.println("Номер канала должен быть от 1 до 4.");
+            terminal.println("Номер канала должен быть от 1 до 4.");
         } else {
             String state(invertText);
             if (state == "on" || state == "1" ||
                 state == "off" || state == "0") {
                 if (!radioCalibration.isReady()) {
-                    Serial.println("Сначала выполните полную калибровку каналов.");
+                    terminal.println("Сначала выполните полную калибровку каналов.");
                     return;
                 }
                 if (!disarmForCalibrationChange()) {
-                    Serial.println("Изменение отменено: DAC не подтвердили ноль.");
+                    terminal.println("Изменение отменено: DAC не подтвердили ноль.");
                     return;
                 }
                 if (!markCalibrationChangesPending()) {
@@ -1053,22 +1057,22 @@ void handleCommand(const char* rawCommand) {
                 const bool inverted = (state == "on" || state == "1");
                 radioCalibration.setInverted(
                     static_cast<uint8_t>(channelNumber - 1), inverted);
-                Serial.print("Инверсия ");
-                Serial.print(inverted ? "включена" : "выключена");
-                Serial.println(". Для сохранения выполните cal save.");
+                terminal.print("Инверсия ");
+                terminal.print(inverted ? "включена" : "выключена");
+                terminal.println(". Для сохранения выполните cal save.");
             } else {
-                Serial.println("Укажите on или off.");
+                terminal.println("Укажите on или off.");
             }
         }
         return;
     }
 
-    Serial.println("Неизвестная команда. Введите help.");
+    terminal.println("Неизвестная команда. Введите help.");
 }
 
 void pollSerialCommands() {
-    while (Serial.available() > 0) {
-        const char ch = static_cast<char>(Serial.read());
+    while (terminal.available() > 0) {
+        const char ch = static_cast<char>(terminal.read());
 
         if (ch == '\r') continue;
 
@@ -1083,13 +1087,17 @@ void pollSerialCommands() {
             commandBuffer[commandLength++] = ch;
         } else {
             commandLength = 0;
-            Serial.println("Команда слишком длинная. Введите help.");
+            terminal.println("Команда слишком длинная. Введите help.");
         }
     }
 }
 } // namespace
 
 void setup() {
+    // Полностью отключаем сообщения ESP-IDF; текстовый вывод приложения
+    // дополнительно подавляется через TerminalOutputDisabled.
+    esp_log_level_set("*", ESP_LOG_NONE);
+
     releasePowerStagePins();
 
     // Сразу после безопасной настройки выводов актуатора перевести SSR в OFF.
@@ -1099,7 +1107,7 @@ void setup() {
 
     const bool serviceWifiJumperInstalled = readServiceWifiJumperAtStartup();
 
-    Serial.begin(Config::SERIAL_BAUD);
+    terminal.begin(Config::SERIAL_BAUD);
     delay(150);
     beginBts7960Pwm();
     radioInput.begin();
@@ -1113,13 +1121,13 @@ void setup() {
     if (!outputLockRead) {
         outputFaultLock = true;
         writePersistentOutputFaultLock(true);
-        Serial.println("ОШИБКА чтения блокировки DAC из NVS. Силовые выходы заблокированы.");
+        terminal.println("ОШИБКА чтения блокировки DAC из NVS. Силовые выходы заблокированы.");
     } else if (persistentOutputLock) {
         // Даже после восстановления DAC сначала требуем устойчивую нейтраль
         // всех каналов, прежде чем снять аппаратно-программную блокировку.
         outputFaultLock = true;
         outputFaultRecoveryPending = dacDevicesReady;
-        Serial.println(dacDevicesReady
+        terminal.println(dacDevicesReady
             ? "DAC исправны. Для снятия блокировки удерживайте все органы управления в нейтрали 250 мс."
             : "Силовые выходы заблокированы: DAC не подтвердили готовность и нулевые записи. Устраните ошибку и перезапустите ESP32.");
     }
@@ -1131,55 +1139,55 @@ void setup() {
         radioCalibration.invalidate();
         if (!persistentLockRead) {
             writePersistentCalibrationLock(true);
-            Serial.println("ОШИБКА чтения статуса калибровки в NVS. Работа заблокирована по безопасному режиму.");
+            terminal.println("ОШИБКА чтения статуса калибровки в NVS. Работа заблокирована по безопасному режиму.");
         } else {
-            Serial.println("Незавершённая калибровка обнаружена после перезапуска. Старый профиль не активирован.");
+            terminal.println("Незавершённая калибровка обнаружена после перезапуска. Старый профиль не активирован.");
         }
     } else if (radioCalibration.load()) {
-        Serial.println("Сохранённая калибровка загружена из NVS.");
+        terminal.println("Сохранённая калибровка загружена из NVS.");
     } else {
-        Serial.println("Калибровка не найдена или недействительна. Каналы отображаются как UNCAL.");
+        terminal.println("Калибровка не найдена или недействительна. Каналы отображаются как UNCAL.");
     }
 
-    Serial.println();
-    Serial.println("Гусеничная платформа: калибровка радиоуправления MC8RE-V2");
-    Serial.println("Входы радио: logical CH1 <- GPIO35 (physical CH2), logical CH2 <- GPIO34 (physical CH1).");
-    Serial.println("Назначение: CH1 -> STEERING | CH2 -> THROTTLE | CH3 -> BRUSH | CH4 -> ACTUATOR.");
-    Serial.println("CH3 brush switch: negative / neutral / positive; neutral band +/-25%.");
-    Serial.println("Нормализованные значения доступны только после успешной калибровки.");
-    Serial.println("SSR1->LEFT_TRACK GPIO16 | SSR2->RIGHT_TRACK GPIO17 | SSR3->BRUSH GPIO13 | SSR4 DISABLED (GPIO23 fixed HIGH).");
-    Serial.println(Config::RELAY_GPIO_OUTPUTS_ENABLED
+    terminal.println();
+    terminal.println("Гусеничная платформа: калибровка радиоуправления MC8RE-V2");
+    terminal.println("Входы радио: logical CH1 <- GPIO35 (physical CH2), logical CH2 <- GPIO34 (physical CH1).");
+    terminal.println("Назначение: CH1 -> STEERING | CH2 -> THROTTLE | CH3 -> BRUSH | CH4 -> ACTUATOR.");
+    terminal.println("CH3 brush switch: negative / neutral / positive; neutral band +/-25%.");
+    terminal.println("Нормализованные значения доступны только после успешной калибровки.");
+    terminal.println("SSR1->LEFT_TRACK GPIO16 | SSR2->RIGHT_TRACK GPIO17 | SSR3->BRUSH GPIO13 | SSR4 DISABLED (GPIO23 fixed HIGH).");
+    terminal.println(Config::RELAY_GPIO_OUTPUTS_ENABLED
                        ? "SSR GPIO outputs ENABLED (bench): GPIO16/17/13."
                        : "SSR GPIO outputs DISABLED: pins remain INPUT.");
-    Serial.println(Config::BENCH_TEST_MODE
+    terminal.println(Config::BENCH_TEST_MODE
                        ? "BENCH MODE: SSR1-SSR3 enabled; BTS7960 EN remains LOW unless safety gates are opened."
                        : "NORMAL MODE: SSR4 unused; BTS7960 remains protected by actuator safety gates.");
-    Serial.println("MCP4725 connected: I2C0 0x60 LEFT, 0x61 RIGHT; I2C1 0x61 BRUSH.");
-    Serial.println("IMPORTANT: with MCP4725 VCC=5V, use bidirectional I2C level shifter: ESP32 side 3.3V.");
-    Serial.println("Never connect 5V-pulled SDA/SCL directly to ESP32 GPIO.");
-    Serial.println("Radio-to-DAC control: CH1/CH2 -> Tank Mixing -> LEFT/RIGHT DAC; CH3 -> BRUSH DAC.");
-    Serial.println("BTS7960: RPWM=GPIO25, LPWM=GPIO26, R_EN+L_EN=GPIO27.");
-    Serial.println(Config::ACTUATOR_OUTPUTS_ENABLED && Config::ACTUATOR_LIMITS_CONFIGURED
+    terminal.println("MCP4725 connected: I2C0 0x60 LEFT, 0x61 RIGHT; I2C1 0x61 BRUSH.");
+    terminal.println("IMPORTANT: with MCP4725 VCC=5V, use bidirectional I2C level shifter: ESP32 side 3.3V.");
+    terminal.println("Never connect 5V-pulled SDA/SCL directly to ESP32 GPIO.");
+    terminal.println("Radio-to-DAC control: CH1/CH2 -> Tank Mixing -> LEFT/RIGHT DAC; CH3 -> BRUSH DAC.");
+    terminal.println("BTS7960: RPWM=GPIO25, LPWM=GPIO26, R_EN+L_EN=GPIO27.");
+    terminal.println(Config::ACTUATOR_OUTPUTS_ENABLED && Config::ACTUATOR_LIMITS_CONFIGURED
                        ? "BTS7960 CH4 radio control ENABLED: full proportional PWM range."
                        : "BTS7960 actuator output DISABLED by configuration.");
-    Serial.println("Старт: ARM сразу после загрузки калибровки и появления валидных PWM CH1-CH4.");
-    Serial.println("После потери сигнала/изменения калибровки повторный ARM только после нейтрали 250 мс.");
-    Serial.println("SSR polarity: ACTIVE LOW (bench assumption); idle=HIGH, active=LOW.");
-    Serial.println("Перед движением стиков проверьте, что при старте все SSR не активны.");
-    Serial.println("Команда i2c scan ищет I2C-адреса, не записывая данные в DAC.");
+    terminal.println("Старт: ARM сразу после загрузки калибровки и появления валидных PWM CH1-CH4.");
+    terminal.println("После потери сигнала/изменения калибровки повторный ARM только после нейтрали 250 мс.");
+    terminal.println("SSR polarity: ACTIVE LOW (bench assumption); idle=HIGH, active=LOW.");
+    terminal.println("Перед движением стиков проверьте, что при старте все SSR не активны.");
+    terminal.println("Команда i2c scan ищет I2C-адреса, не записывая данные в DAC.");
     printHelp();
 
     if (serviceWifiJumperInstalled) {
-        Serial.println("Сервисная перемычка GPIO14-GND обнаружена: запускаю Wi-Fi и веб-калибровку.");
+        terminal.println("Сервисная перемычка GPIO14-GND обнаружена: запускаю Wi-Fi и веб-калибровку.");
         webServiceEnabled = webServerBegin();
         if (!webServiceEnabled) {
             webServerDisable();
-            Serial.println("ОШИБКА: сервисная точка доступа не запущена.");
+            terminal.println("ОШИБКА: сервисная точка доступа не запущена.");
         }
     } else {
         webServiceEnabled = false;
         webServerDisable();
-        Serial.println("Сервисная перемычка не установлена: Wi-Fi и веб-интерфейс выключены.");
+        terminal.println("Сервисная перемычка не установлена: Wi-Fi и веб-интерфейс выключены.");
     }
 }
 
@@ -1193,107 +1201,107 @@ void printDiagnostics(const RadioSnapshot& snapshot,
                      const ActuatorCommand& actuator,
                      const CalibratedChannel& actuatorInput) {
     printChannel("CH1", 0, snapshot.ch1);
-    Serial.print(" | ");
+    terminal.print(" | ");
     printChannel("CH2", 1, snapshot.ch2);
-    Serial.print(" | ");
+    terminal.print(" | ");
     printChannel("CH3", 2, snapshot.ch3);
-    Serial.print(" | ");
+    terminal.print(" | ");
     printChannel("CH4", 3, snapshot.ch4);
 
-    Serial.print(" | all PWM valid: ");
-    Serial.print(snapshot.allChannelsValid ? "YES" : "NO");
-    Serial.print(" | SAFETY=");
+    terminal.print(" | all PWM valid: ");
+    terminal.print(snapshot.allChannelsValid ? "YES" : "NO");
+    terminal.print(" | SAFETY=");
 
     switch (safety.state) {
         case RadioSafetyState::WAIT_FOR_VALID_INPUTS:
-            Serial.print("WAIT_FOR_VALID_INPUTS"); break;
+            terminal.print("WAIT_FOR_VALID_INPUTS"); break;
         case RadioSafetyState::WAIT_FOR_NEUTRAL:
-            Serial.print("WAIT_FOR_NEUTRAL"); break;
+            terminal.print("WAIT_FOR_NEUTRAL"); break;
         case RadioSafetyState::ARMING_NEUTRAL:
-            Serial.print("ARMING_NEUTRAL"); break;
+            terminal.print("ARMING_NEUTRAL"); break;
         case RadioSafetyState::ARMED:
-            Serial.print("ARMED"); break;
+            terminal.print("ARMED"); break;
         case RadioSafetyState::SIGNAL_LOST:
-            Serial.print("SIGNAL_LOST"); break;
+            terminal.print("SIGNAL_LOST"); break;
     }
 
-    Serial.print(" neutral_ms=");
-    Serial.print(safety.neutralStableMs);
-    Serial.print(" | DRIVE ");
+    terminal.print(" neutral_ms=");
+    terminal.print(safety.neutralStableMs);
+    terminal.print(" | DRIVE ");
     if (drive.valid) {
-        Serial.print("L=");
-        Serial.print(drive.left, 3);
-        Serial.print(" R=");
-        Serial.println(drive.right, 3);
+        terminal.print("L=");
+        terminal.print(drive.left, 3);
+        terminal.print(" R=");
+        terminal.println(drive.right, 3);
     } else {
-        Serial.println("BLOCKED (GLOBAL SAFETY / CH1 / CH2)");
+        terminal.println("BLOCKED (GLOBAL SAFETY / CH1 / CH2)");
     }
 
-    Serial.print(" | SSR_OUTPUT_GATE=");
-    Serial.print(relays.outputsPermitted ? "OPEN" : "CLOSED");
-    Serial.print(" SSR1_LEFT_TRACK_GPIO16=");
-    Serial.print(relays.ch1Reverse ? "ACTIVE" : "INACTIVE");
-    Serial.print(" SSR2_RIGHT_TRACK_GPIO17=");
-    Serial.print(relays.ch2Reverse ? "ACTIVE" : "INACTIVE");
-    Serial.print(" SSR3_CH3_GPIO13=");
-    Serial.print(relays.ch3Reverse ? "ACTIVE" : "INACTIVE");
-    Serial.println(" SSR4_GPIO23=DISABLED");
-    Serial.print("DAC_CODES LEFT=");
-    Serial.print(lastLeftDacCode);
-    Serial.print(" RIGHT=");
-    Serial.print(lastRightDacCode);
-    Serial.print(" BRUSH=");
-    Serial.print(lastBrushDacCode);
-    Serial.print(" MODE=");
-    Serial.println(manualDacOverride ? "MANUAL" : (dacDevicesReady ? "RADIO/AUTO" : "DAC_FAULT"));
+    terminal.print(" | SSR_OUTPUT_GATE=");
+    terminal.print(relays.outputsPermitted ? "OPEN" : "CLOSED");
+    terminal.print(" SSR1_LEFT_TRACK_GPIO16=");
+    terminal.print(relays.ch1Reverse ? "ACTIVE" : "INACTIVE");
+    terminal.print(" SSR2_RIGHT_TRACK_GPIO17=");
+    terminal.print(relays.ch2Reverse ? "ACTIVE" : "INACTIVE");
+    terminal.print(" SSR3_CH3_GPIO13=");
+    terminal.print(relays.ch3Reverse ? "ACTIVE" : "INACTIVE");
+    terminal.println(" SSR4_GPIO23=DISABLED");
+    terminal.print("DAC_CODES LEFT=");
+    terminal.print(lastLeftDacCode);
+    terminal.print(" RIGHT=");
+    terminal.print(lastRightDacCode);
+    terminal.print(" BRUSH=");
+    terminal.print(lastBrushDacCode);
+    terminal.print(" MODE=");
+    terminal.println(manualDacOverride ? "MANUAL" : (dacDevicesReady ? "RADIO/AUTO" : "DAC_FAULT"));
 
-    Serial.print("BRUSH ");
+    terminal.print("BRUSH ");
     if (brush.valid) {
-        Serial.print("DAC_CMD=");
-        Serial.print(brush.speed, 3);
-        Serial.print(" SSR3_REVERSE_REQUEST=");
-        Serial.print(brush.reverse ? "ON" : "OFF");
-        Serial.print(" STATE=");
+        terminal.print("DAC_CMD=");
+        terminal.print(brush.speed, 3);
+        terminal.print(" SSR3_REVERSE_REQUEST=");
+        terminal.print(brush.reverse ? "ON" : "OFF");
+        terminal.print(" STATE=");
 
         switch (brush.state) {
-            case BrushState::IDLE: Serial.println("IDLE"); break;
-            case BrushState::RUNNING: Serial.println("RUNNING"); break;
-            case BrushState::RAMPING_DOWN_FOR_REVERSAL: Serial.println("RAMP_DOWN"); break;
-            case BrushState::STOP_DWELL: Serial.println("STOP_DWELL"); break;
-            case BrushState::CONTACT_SETTLE: Serial.println("CONTACT_SETTLE"); break;
+            case BrushState::IDLE: terminal.println("IDLE"); break;
+            case BrushState::RUNNING: terminal.println("RUNNING"); break;
+            case BrushState::RAMPING_DOWN_FOR_REVERSAL: terminal.println("RAMP_DOWN"); break;
+            case BrushState::STOP_DWELL: terminal.println("STOP_DWELL"); break;
+            case BrushState::CONTACT_SETTLE: terminal.println("CONTACT_SETTLE"); break;
         }
     } else {
-        Serial.println("BLOCKED (GLOBAL SAFETY / CH3)");
+        terminal.println("BLOCKED (GLOBAL SAFETY / CH3)");
     }
 
-    Serial.print("ACTUATOR CH4_REQUEST=");
+    terminal.print("ACTUATOR CH4_REQUEST=");
     if (actuatorInput.valid && snapshot.ch4.valid) {
-        Serial.print(actuatorInput.value, 3);
+        terminal.print(actuatorInput.value, 3);
     } else {
-        Serial.print("INVALID");
+        terminal.print("INVALID");
     }
-    Serial.print(" DIRECTION=");
-    Serial.print(actuator.direction);
-    Serial.print(" RPWM_CMD=");
-    Serial.print(actuator.rpwm);
-    Serial.print(" LPWM_CMD=");
-    Serial.print(actuator.lpwm);
-    Serial.print(" ENABLE_REQUEST=");
-    Serial.print(actuator.enable ? "ON" : "OFF");
-    Serial.print(" STATE=");
+    terminal.print(" DIRECTION=");
+    terminal.print(actuator.direction);
+    terminal.print(" RPWM_CMD=");
+    terminal.print(actuator.rpwm);
+    terminal.print(" LPWM_CMD=");
+    terminal.print(actuator.lpwm);
+    terminal.print(" ENABLE_REQUEST=");
+    terminal.print(actuator.enable ? "ON" : "OFF");
+    terminal.print(" STATE=");
 
     switch (actuator.state) {
-        case ActuatorState::STOPPED: Serial.println("STOPPED"); break;
-        case ActuatorState::EXTENDING: Serial.println("EXTENDING"); break;
-        case ActuatorState::RETRACTING: Serial.println("RETRACTING"); break;
-        case ActuatorState::RAMP_DOWN: Serial.println("RAMP_DOWN"); break;
-        case ActuatorState::DIRECTION_DEADTIME: Serial.println("DIRECTION_DEADTIME"); break;
-        case ActuatorState::BLOCKED_SIGNAL: Serial.println("BLOCKED_SIGNAL"); break;
-        case ActuatorState::BLOCKED_GLOBAL_SAFETY: Serial.println("BLOCKED_GLOBAL_SAFETY"); break;
+        case ActuatorState::STOPPED: terminal.println("STOPPED"); break;
+        case ActuatorState::EXTENDING: terminal.println("EXTENDING"); break;
+        case ActuatorState::RETRACTING: terminal.println("RETRACTING"); break;
+        case ActuatorState::RAMP_DOWN: terminal.println("RAMP_DOWN"); break;
+        case ActuatorState::DIRECTION_DEADTIME: terminal.println("DIRECTION_DEADTIME"); break;
+        case ActuatorState::BLOCKED_SIGNAL: terminal.println("BLOCKED_SIGNAL"); break;
+        case ActuatorState::BLOCKED_GLOBAL_SAFETY: terminal.println("BLOCKED_GLOBAL_SAFETY"); break;
         case ActuatorState::BLOCKED_LIMITS_NOT_CONFIGURED:
-            Serial.println("BLOCKED_LIMITS_NOT_CONFIGURED"); break;
-        case ActuatorState::BLOCKED_LIMIT: Serial.println("BLOCKED_LIMIT"); break;
-        case ActuatorState::FAULT_BOTH_LIMITS: Serial.println("FAULT_BOTH_LIMITS"); break;
+            terminal.println("BLOCKED_LIMITS_NOT_CONFIGURED"); break;
+        case ActuatorState::BLOCKED_LIMIT: terminal.println("BLOCKED_LIMIT"); break;
+        case ActuatorState::FAULT_BOTH_LIMITS: terminal.println("FAULT_BOTH_LIMITS"); break;
     }
 }
 
@@ -1447,7 +1455,7 @@ void processWebCalibrationCommands() {
         }
     }
 
-    Serial.printf("[WEB CAL] request=%lu result=%s: %s\n",
+    terminal.printf("[WEB CAL] request=%lu result=%s: %s\n",
                   static_cast<unsigned long>(command.requestId),
                   success ? "OK" : "ERROR",
                   message);
@@ -1490,10 +1498,10 @@ void loop() {
                 if (writePersistentOutputFaultLock(false)) {
                     outputFaultLock = false;
                     outputFaultRecoveryPending = false;
-                    Serial.println("Устойчивая нейтраль подтверждена. Блокировка силовых выходов снята.");
+                    terminal.println("Устойчивая нейтраль подтверждена. Блокировка силовых выходов снята.");
                 } else {
                     outputFaultRecoveryPending = false;
-                    Serial.println("ОШИБКА NVS: не удалось снять блокировку DAC. Перезапустите ESP32 после проверки памяти.");
+                    terminal.println("ОШИБКА NVS: не удалось снять блокировку DAC. Перезапустите ESP32 после проверки памяти.");
                 }
             }
         } else {
@@ -1597,7 +1605,7 @@ void loop() {
 
     if (radioCalibration.isCapturingRange() && nowMs - lastRangeNoticeMs >= 2000) {
         lastRangeNoticeMs = nowMs;
-        Serial.println("Сбор диапазонов активен: продолжайте проходить полный ход всех каналов.");
+        terminal.println("Сбор диапазонов активен: продолжайте проходить полный ход всех каналов.");
     }
 
     delay(1);
