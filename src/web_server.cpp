@@ -3,7 +3,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_http_server.h>
-#include <esp_system.h>
 #include <esp_err.h>
 #include <math.h>
 #include <string.h>
@@ -18,7 +17,6 @@
 namespace {
 
 httpd_handle_t httpServer = nullptr;
-char accessPassword[24] = {0};
 
 portMUX_TYPE telemetryMux = portMUX_INITIALIZER_UNLOCKED;
 WebTelemetrySnapshot latestTelemetry{};
@@ -959,18 +957,10 @@ bool webServerBegin() {
         return false;
     }
 
-    // Пароль создаётся заново при каждом запуске. Он не хранится в открытом
-    // виде в репозитории и выводится в Serial Monitor для локального доступа.
-    const uint32_t randomHigh = esp_random();
-    const uint32_t randomLow = esp_random();
-    snprintf(accessPassword,
-             sizeof(accessPassword),
-             "CR-%08lX%08lX",
-             static_cast<unsigned long>(randomHigh),
-             static_cast<unsigned long>(randomLow));
-
+    // Открытая точка доступа без WPA-пароля. Доступность сети
+    // по-прежнему ограничена сервисной перемычкой GPIO14-GND.
     if (!WiFi.softAP(Config::WEB_AP_SSID,
-                     accessPassword,
+                     nullptr,
                      Config::WEB_AP_CHANNEL,
                      false,
                      Config::WEB_AP_MAX_CLIENTS)) {
@@ -1080,13 +1070,12 @@ bool webServerBegin() {
     Serial.println();
     Serial.println("Локальная веб-панель запущена.");
     Serial.printf("Wi-Fi SSID: %s\n", Config::WEB_AP_SSID);
-    Serial.printf("Wi-Fi пароль: %s\n", accessPassword);
+    Serial.println("Wi-Fi: открытая сеть, пароль не требуется.");
     Serial.printf("Адрес панели: http://%u.%u.%u.%u/\n",
                   static_cast<unsigned int>(actualIp[0]),
                   static_cast<unsigned int>(actualIp[1]),
                   static_cast<unsigned int>(actualIp[2]),
                   static_cast<unsigned int>(actualIp[3]));
-    Serial.println("Пароль Wi-Fi генерируется заново при каждом включении ESP32.");
     Serial.println("Веб-панель: телеметрия CH1-CH4, мастер калибровки и настройки каналов.");
     Serial.println();
 

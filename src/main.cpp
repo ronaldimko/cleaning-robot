@@ -1040,13 +1040,11 @@ void pollSerialCommands() {
 
 void setup() {
     releasePowerStagePins();
-
-    // Сразу после безопасной настройки выводов актуатора перевести SSR в OFF.
-    // При active-LOW сначала выставляется HIGH, затем GPIO становится OUTPUT.
-    // Это должно произойти до любой задержки на проверку сервисной перемычки.
-    relayController.begin();
-
     const bool serviceWifiJumperInstalled = readServiceWifiJumperAtStartup();
+
+    // Как можно раньше выставить безопасный неактивный уровень SSR.
+    // При active-LOW он равен HIGH; сначала загружается уровень, затем OUTPUT.
+    relayController.begin();
 
     Serial.begin(Config::SERIAL_BAUD);
     delay(150);
