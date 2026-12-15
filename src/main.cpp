@@ -1005,7 +1005,10 @@ void handleCommand(const char* rawCommand) {
     }
 
     if (command == "cal center") {
-        captureNeutralCenters();
+        char centerErrorMessage[192] = {0};
+        if (!captureNeutralCenters(centerErrorMessage, sizeof(centerErrorMessage))) {
+            terminal.println(centerErrorMessage);
+        }
         return;
     }
 
