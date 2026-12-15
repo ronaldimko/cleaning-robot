@@ -62,10 +62,24 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .status-dot{width:11px;height:11px;border-radius:50%;flex:0 0 auto;background:#6c8295;box-shadow:0 0 0 5px rgba(108,130,149,.1)}.status-dot.ok{background:var(--green);box-shadow:0 0 0 5px rgba(39,223,129,.12),0 0 15px rgba(39,223,129,.35)}.status-dot.bad{background:var(--red);box-shadow:0 0 0 5px rgba(255,100,124,.12)}
 .status-title{color:#f5faff;font-weight:780;font-size:13px}.status-hint{color:var(--muted);font-size:10px}.status-symbol{color:var(--cyan);font-size:18px}
 .channels-panel{padding:16px}.section-title-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 2px 12px}.section-title-row h2{margin:0;font-size:17px}.section-title-row span{color:var(--dim);font-size:10px}
-.channel-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}.channel-card{--channel-color:var(--cyan);min-width:0;padding:14px;border:1px solid rgba(19,201,237,.5);border-radius:15px;background:radial-gradient(circle at 100% 0%,rgba(19,201,237,.1),transparent 42%),linear-gradient(145deg,#102b46,#091b2e);box-shadow:inset 0 1px rgba(255,255,255,.035),0 8px 20px rgba(0,0,0,.16)}
+.channel-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}.channel-card{--channel-color:var(--cyan);min-width:0;padding:14px;border:1px solid rgba(19,201,237,.5);border-radius:15px;background:radial-gradient(circle at 100% 0%,rgba(19,201,237,.1),transparent 42%),linear-gradient(145deg,#102b46,#091b2e);box-shadow:inset 0 1px rgba(255,255,255,.035),0 8px 20px rgba(0,0,0,.16)}
 .channel-card.ch1{--channel-color:#14c7ed;border-color:rgba(20,199,237,.48)}.channel-card.ch2{--channel-color:#31dd83;border-color:rgba(49,221,131,.42);background:radial-gradient(circle at 100% 0%,rgba(49,221,131,.1),transparent 42%),linear-gradient(145deg,#102b3b,#091b2e)}
 .channel-card.ch3{--channel-color:#ffad36;border-color:rgba(255,173,54,.42);background:radial-gradient(circle at 100% 0%,rgba(255,173,54,.1),transparent 42%),linear-gradient(145deg,#302a27,#0b1b2b)}
 .channel-card.ch4{--channel-color:#b47aff;border-color:rgba(180,122,255,.42);background:radial-gradient(circle at 100% 0%,rgba(180,122,255,.1),transparent 42%),linear-gradient(145deg,#28243d,#091b2e)}
+.channel-card.ch7{--channel-color:#67a8ff;border-color:rgba(103,168,255,.42);background:radial-gradient(circle at 100% 0%,rgba(103,168,255,.1),transparent 42%),linear-gradient(145deg,#172b49,#091b2e)}
+.channel-card.ch8{--channel-color:#27df81;border-color:rgba(39,223,129,.42);background:radial-gradient(circle at 100% 0%,rgba(39,223,129,.1),transparent 42%),linear-gradient(145deg,#102f34,#091b2e)}
+.axis-track.linear .axis-center{display:none}.axis-track.linear .axis-fill{left:0;border-radius:99px}
+.diagnostic-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:13px 16px}
+.diagnostic-card{min-width:0;padding:12px;border:1px solid rgba(55,103,143,.42);border-radius:12px;background:rgba(10,29,48,.82)}
+.diagnostic-title{color:#eaf5ff;font-size:12px;font-weight:850}.diagnostic-subtitle{margin-top:3px;color:var(--dim);font-size:10px}
+.diagnostic-value{margin-top:10px;color:#dcefff;font-size:18px;font-weight:850;font-variant-numeric:tabular-nums}
+.diag-state{display:inline-flex;align-items:center;margin-top:8px;padding:4px 8px;border-radius:99px;background:rgba(143,173,198,.12);color:var(--muted);font-size:9px;font-weight:800}
+.diag-state.ok{color:#6df0a9;background:rgba(39,223,129,.13)}.diag-state.bad{color:#ff9aaa;background:rgba(255,100,124,.13)}
+.dac-meter{height:7px;margin-top:8px;border-radius:99px;background:#203d59;overflow:hidden}.dac-meter span{display:block;height:100%;width:0;background:var(--green);border-radius:99px}
+.safety-diagnostics{margin:0 16px 15px;padding:13px;border:1px solid rgba(55,103,143,.42);border-radius:12px;background:rgba(8,25,42,.8)}
+.safety-diagnostics h3{margin:0 0 8px;color:#eaf5ff;font-size:13px}.safety-diagnostics p{margin:0;color:var(--muted);font-size:11px}
+.safety-diagnostics .reason-list{margin:7px 0 0;padding-left:18px;color:#ffb8c2;font-size:11px}
+@media(max-width:1280px){.app-layout{grid-template-columns:170px minmax(0,1fr);gap:13px;padding-inline:13px}.channel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.diagnostic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .channel-top{display:flex;align-items:flex-start;justify-content:space-between;gap:7px}.channel-label{display:flex;align-items:center;gap:8px;min-width:0}
 .channel-symbol{width:35px;height:35px;display:grid;place-items:center;flex:0 0 auto;border-radius:10px;background:rgba(19,201,237,.12);color:var(--channel-color);font-size:20px;font-weight:850}
 .channel-name{color:#f2f8ff;font-size:14px;font-weight:850}.channel-function{color:var(--muted);font-size:10px}
@@ -99,21 +113,22 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
 
 @media(max-width:1280px){.app-layout{grid-template-columns:170px minmax(0,1fr);gap:13px;padding-inline:13px}.channel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.work-grid{grid-template-columns:minmax(0,1.35fr) minmax(235px,.85fr)}.axis-setting{grid-template-columns:minmax(95px,1.1fr) repeat(3,minmax(50px,.58fr)) minmax(82px,.85fr) minmax(95px,.9fr);gap:5px;padding:7px}}
 @media(max-width:980px){.topbar{min-height:76px;gap:13px}.topbar-device{display:none}.app-layout{display:block;padding-top:12px}.sidebar{position:static;flex-direction:row;overflow-x:auto;margin-bottom:13px;padding:6px;gap:5px;scrollbar-width:thin}.nav-link{flex:1 0 auto;justify-content:center;min-height:42px;padding:8px 12px}.sidebar-note{display:none}.work-grid{grid-template-columns:1fr}.actions-panel{display:block}.actions-panel .button-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.system-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.topbar{align-items:flex-start;flex-wrap:wrap;padding:12px 14px}.brand{gap:8px}.brand-mark{width:39px;height:39px;border-radius:11px;font-size:21px}.brand-name{font-size:18px}.brand-rule{min-height:34px}.product-title h1{font-size:16px}.product-title p{font-size:10px}.version{margin-left:auto}.app-layout{padding:10px 9px 20px}.nav-link{font-size:11px;gap:5px;padding:8px 9px}.nav-icon{width:auto;font-size:15px}.main-content{gap:11px}.status-strip{grid-template-columns:1fr;gap:8px;padding:11px 13px}.status-cell{margin:0;padding:7px 0 0 21px;border-left:0;border-top:1px solid rgba(67,119,158,.3)}.channels-panel{padding:12px}.channel-grid{grid-template-columns:1fr;gap:8px}.channel-card{padding:12px}.work-grid{gap:11px}.panel-head{padding:13px 13px 10px}.panel-head h2,.section-title-row h2{font-size:15px}.axis-setting{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.axis-caption{grid-column:1/-1;padding-bottom:3px;border-bottom:1px solid rgba(55,103,143,.28)}.deadband-field{grid-column:1/2}.axis-actions{grid-column:2/-1;flex-direction:row;align-items:end;justify-content:space-between}.axis-check{min-height:34px;padding:0 6px}.axis-apply{min-height:34px;padding-inline:9px}.actions-panel .button-row{grid-template-columns:1fr}.action-button{min-height:46px}.system-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:11px}.system-footer{padding:9px 11px}}
-@media(max-width:380px){.brand-rule{display:none}.product-title{flex-basis:calc(100% - 55px)}.version{position:absolute;right:12px;top:15px}.topbar{padding-right:72px}.system-grid{gap:7px}.system-metric{padding:9px}}
+@media(max-width:700px){.topbar{align-items:flex-start;flex-wrap:wrap;padding:12px 14px}.brand{gap:8px}.brand-mark{width:39px;height:39px;border-radius:11px;font-size:21px}.brand-name{font-size:18px}.brand-rule{min-height:34px}.product-title h1{font-size:16px}.product-title p{font-size:10px}.version{margin-left:auto}.app-layout{padding:10px 9px 20px}.nav-link{font-size:11px;gap:5px;padding:8px 9px}.nav-icon{width:auto;font-size:15px}.main-content{gap:11px}.status-strip{grid-template-columns:1fr;gap:8px;padding:11px 13px}.status-cell{margin:0;padding:7px 0 0 21px;border-left:0;border-top:1px solid rgba(67,119,158,.3)}.channels-panel{padding:12px}.channel-grid{grid-template-columns:1fr;gap:8px}.channel-card{padding:12px}.work-grid{gap:11px}.panel-head{padding:13px 13px 10px}.panel-head h2,.section-title-row h2{font-size:15px}.axis-setting{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.axis-caption{grid-column:1/-1;padding-bottom:3px;border-bottom:1px solid rgba(55,103,143,.28)}.deadband-field{grid-column:1/2}.axis-actions{grid-column:2/-1;flex-direction:row;align-items:end;justify-content:space-between}.axis-check{min-height:34px;padding:0 6px}.axis-apply{min-height:34px;padding-inline:9px}.actions-panel .button-row{grid-template-columns:1fr}.action-button{min-height:46px}.system-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:11px}.diagnostic-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}.safety-diagnostics{margin:0 10px 11px}.system-footer{padding:9px 11px}}
+@media(max-width:380px){.diagnostic-grid{grid-template-columns:1fr}.brand-rule{display:none}.product-title{flex-basis:calc(100% - 55px)}.version{position:absolute;right:12px;top:15px}.topbar{padding-right:72px}.system-grid{gap:7px}.system-metric{padding:9px}}
 </style>
 </head>
 <body>
 <header class="topbar">
   <div class="brand"><div class="brand-mark" aria-hidden="true">Б</div><div class="brand-name">ООО БИД</div></div>
   <div class="brand-rule" aria-hidden="true"></div>
-  <div class="product-title"><h1>Гусеничная платформа</h1><p>Управление <span style="color:var(--blue)">•</span> Настройка <span style="color:var(--blue)">•</span> Калибровка</p></div>
-  <div class="topbar-spacer"></div><div class="topbar-device"><span class="device-icon">▰</span> Сервисная система ESP32</div><div class="version">WEB v1.5.1</div>
+  <div class="product-title"><h1>Гусеничная платформа</h1><p>Обзор <span style="color:var(--blue)">•</span> Калибровка <span style="color:var(--blue)">•</span> Диагностика</p></div>
+  <div class="topbar-spacer"></div><div class="topbar-device"><span class="device-icon">▰</span> Сервисная система ESP32</div><div class="version">WEB v1.6.0</div>
 </header>
 <div class="app-layout">
 <nav class="sidebar" aria-label="Основная навигация">
   <a class="nav-link" href="#overview"><span class="nav-icon">◫</span>Обзор</a>
   <a class="nav-link active" href="#calibration"><span class="nav-icon">◎</span>Калибровка</a>
+  <a class="nav-link" href="#diagnostics"><span class="nav-icon">▦</span>Диагностика</a>
   <a class="nav-link" href="#system"><span class="nav-icon">⚙</span>Система</a>
   <div class="sidebar-note">ООО БИД · Локальная сервисная панель<br>Подключение без интернета</div>
 </nav>
@@ -131,6 +146,8 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       <article class="channel-card ch2"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↕</span><div><div class="channel-name">CH2</div><div class="channel-function">Движение</div></div></div><span class="pill" id="ch2state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch2pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch2bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch2value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch2age">— мс</strong></div></article>
       <article class="channel-card ch3"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">≋</span><div><div class="channel-name">CH3</div><div class="channel-function">Щётка</div></div></div><span class="pill" id="ch3state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch3pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch3bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch3value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch3age">— мс</strong></div></article>
       <article class="channel-card ch4"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↔</span><div><div class="channel-name">CH4</div><div class="channel-function">Актуатор</div></div></div><span class="pill" id="ch4state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch4pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch4bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch4value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch4age">— мс</strong></div></article>
+      <article class="channel-card ch7"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↻</span><div><div class="channel-name">CH7</div><div class="channel-function">Сервопривод · вход GPIO36</div></div></div><span class="pill" id="ch7state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM приёмника · мкс</span><strong class="pulse-value" id="ch7pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch7bar"></div></div><div class="range-labels"><span>1000</span><span>1500</span><span>2000 мкс</span></div><div class="command-line"><span class="metric-label">Выход серво · GPIO4</span><strong class="channel-value" id="ch7value">—</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch7age">— мс</strong></div></article>
+      <article class="channel-card ch8"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">⌁</span><div><div class="channel-name">CH8</div><div class="channel-function">Ограничение скорости · вход GPIO39</div></div></div><span class="pill" id="ch8state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM приёмника · мкс</span><strong class="pulse-value" id="ch8pulse">—</strong></div><div class="axis-track linear"><div class="axis-fill" id="ch8bar"></div></div><div class="range-labels"><span>0%</span><span>50%</span><span>100%</span></div><div class="command-line"><span class="metric-label">Максимум гусениц</span><strong class="channel-value" id="ch8value">—</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch8age">— мс</strong></div></article>
     </div>
     <p class="panel-kicker" id="telemetryTime" style="margin:11px 2px 0">Ожидание данных радиоприёмника…</p>
   </section>
@@ -165,6 +182,26 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       </div>
     </aside>
   </div>
+
+  <section class="panel" id="diagnostics" aria-labelledby="diagnosticsTitle">
+    <div class="panel-head"><h2 id="diagnosticsTitle">Диагностика выходов и оборудования</h2><span class="panel-kicker">Команды ESP32 и состояние I2C</span></div>
+    <div class="diagnostic-grid">
+      <article class="diagnostic-card"><div class="diagnostic-title">SSR1 · GPIO16</div><div class="diagnostic-subtitle">Команда реверса левой гусеницы</div><div class="diagnostic-value" id="ssr1value">—</div><span class="diag-state" id="ssr1state">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">SSR2 · GPIO17</div><div class="diagnostic-subtitle">Команда реверса правой гусеницы</div><div class="diagnostic-value" id="ssr2value">—</div><span class="diag-state" id="ssr2state">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">SSR3 · GPIO13</div><div class="diagnostic-subtitle">Команда реверса щётки</div><div class="diagnostic-value" id="ssr3value">—</div><span class="diag-state" id="ssr3state">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">SSR4 · GPIO2</div><div class="diagnostic-subtitle">Питание MCP · активный LOW, OFF = HIGH</div><div class="diagnostic-value" id="ssr4value">—</div><span class="diag-state" id="ssr4state">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">Сервопривод · GPIO4</div><div class="diagnostic-subtitle">Последний сформированный PWM</div><div class="diagnostic-value" id="servoOutputValue">—</div><span class="diag-state" id="servoOutputState">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">MCP4725 · левая гусеница</div><div class="diagnostic-subtitle">I2C0 · адрес 0x60</div><div class="diagnostic-value" id="dacLeftCode">—</div><div class="dac-meter"><span id="dacLeftMeter"></span></div><span class="diag-state" id="dacLeftState">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">MCP4725 · правая гусеница</div><div class="diagnostic-subtitle">I2C0 · адрес 0x61</div><div class="diagnostic-value" id="dacRightCode">—</div><div class="dac-meter"><span id="dacRightMeter"></span></div><span class="diag-state" id="dacRightState">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">MCP4725 · щётка</div><div class="diagnostic-subtitle">I2C1 · адрес 0x61</div><div class="diagnostic-value" id="dacBrushCode">—</div><div class="dac-meter"><span id="dacBrushMeter"></span></div><span class="diag-state" id="dacBrushState">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">Разрешение SSR1–SSR3</div><div class="diagnostic-subtitle">Общая программная блокировка</div><div class="diagnostic-value" id="relayPermitValue">—</div><span class="diag-state" id="relayPermitState">Нет данных</span></article>
+    </div>
+    <div class="safety-diagnostics">
+      <h3>Безопасность и причины блокировки</h3>
+      <p id="safetySummary">Ожидание телеметрии…</p>
+      <ul class="reason-list" id="safetyReasons" hidden></ul>
+    </div>
+  </section>
 
   <section class="panel" id="system" aria-labelledby="systemTitle">
     <div class="panel-head"><h2 id="systemTitle">Состояние системы</h2><span class="panel-kicker">ООО БИД · ESP32</span></div>
@@ -201,7 +238,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       const data = await response.json();
       if (!data.ok) throw new Error("Контроллер вернул ошибку");
 
-      el("statusDot").className = "dot ok";
+      el("statusDot").className = "status-dot ok";
       el("connectionState").textContent = "Связь с ESP32 установлена";
       el("connectionHint").textContent = "Данные обновляются автоматически";
       el("ssid").textContent = data.ssid;
@@ -211,7 +248,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       el("heap").textContent = Math.round(data.free_heap / 1024) + " КБ";
       el("version").textContent = data.web_version;
     } catch (error) {
-      el("statusDot").className = "dot bad";
+      el("statusDot").className = "status-dot bad";
       el("connectionState").textContent = "Нет связи с контроллером";
       el("connectionHint").textContent = "Проверьте Wi-Fi и обновите страницу";
     }
@@ -226,43 +263,57 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
 
       el("calibrationState").textContent = data.calibration_ready ? "ГОТОВА" : "НЕ ВЫПОЛНЕНА";
       el("safetyState").textContent = data.armed ? "ARMED" : "DISARM";
-      el("safetyState").style.color = data.armed ? "var(--ok)" : "var(--muted)";
+      el("safetyState").style.color = data.armed ? "var(--green)" : "var(--muted)";
 
       data.channels.forEach((channel) => {
         const prefix = "ch" + channel.id;
         const state = el(prefix + "state");
-        el(prefix + "pulse").textContent = channel.pulse_us + " мкс";
+        if (!state) return;
+
+        el(prefix + "pulse").textContent = channel.signal_valid ? channel.pulse_us + " мкс" : "—";
         el(prefix + "age").textContent = channel.age_ms + " мс";
 
         if (!channel.signal_valid) {
           state.textContent = "Нет сигнала";
           state.className = "pill bad";
-        } else if (!channel.calibrated_valid) {
-          state.textContent = "PWM OK · UNCAL";
-          state.className = "pill";
         } else {
           state.textContent = "Сигнал OK";
           state.className = "pill ok";
         }
 
-        if (channel.calibrated_valid && Number.isFinite(channel.value)) {
-          const value = Math.max(-1, Math.min(1, channel.value));
-          const fill = el(prefix + "bar");
+        const fill = el(prefix + "bar");
+        const valueEl = el(prefix + "value");
+        if (!channel.signal_valid || !Number.isFinite(channel.value)) {
+          fill.style.width = "0";
+          fill.style.left = channel.id === 8 ? "0%" : "50%";
+          valueEl.textContent = "НЕТ СИГНАЛА";
+          return;
+        }
+
+        const value = Math.max(channel.id === 8 ? 0 : -1, Math.min(1, channel.value));
+        if (channel.id === 8) {
+          fill.style.left = "0%";
+          fill.style.width = (value * 100) + "%";
+          valueEl.textContent = Math.round(value * 100) + "%";
+        } else {
           fill.style.left = (value < 0 ? 50 + value * 50 : 50) + "%";
           fill.style.width = (Math.abs(value) * 50) + "%";
-          el(prefix + "value").textContent = (value > 0 ? "+" : "") + value.toFixed(3);
-        } else {
-          el(prefix + "bar").style.width = "0";
-          el(prefix + "bar").style.left = "50%";
-          el(prefix + "value").textContent = "UNCAL";
+          valueEl.textContent = channel.id === 7
+            ? data.servo.pulse_us + " мкс"
+            : (value > 0 ? "+" : "") + value.toFixed(3);
         }
       });
+
+      updateOutputDiagnostics(data);
+      updateSafetyDiagnostics(data);
 
       el("telemetryTime").textContent =
         "Обновление ESP32: " + data.updated_ms + " мс от запуска · обновление панели 4 раза/с";
     } catch (error) {
       el("telemetryTime").textContent = "Нет актуальной телеметрии: " + error.message;
-      for (let i = 1; i <= 4; i++) {
+      el("safetySummary").textContent = "Диагностика недоступна: нет связи с ESP32.";
+      el("safetySummary").style.color = "var(--red)";
+      for (const i of [1, 2, 3, 4, 7, 8]) {
         const state = el("ch" + i + "state");
         if (state) {
           state.textContent = "Нет данных";
@@ -270,6 +321,105 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
         }
       }
     }
+  }
+
+  function setDiagnosticState(valueId, stateId, active, activeText, inactiveText) {
+    el(valueId).textContent = active ? "ВКЛ" : "ВЫКЛ";
+    const state = el(stateId);
+    state.textContent = active ? activeText : inactiveText;
+    state.className = "diag-state " + (active ? "ok" : "");
+  }
+
+  function updateDacDiagnostic(name, dac) {
+    const code = Number(dac.code) || 0;
+    el("dac" + name + "Code").textContent = code + " / 4095";
+    el("dac" + name + "Meter").style.width =
+      (Math.max(0, Math.min(4095, code)) / 4095 * 100) + "%";
+    const state = el("dac" + name + "State");
+    state.textContent = dac.ready ? "I2C · СВЯЗЬ OK" : "ОШИБКА СВЯЗИ";
+    state.className = "diag-state " + (dac.ready ? "ok" : "bad");
+  }
+
+  function updateOutputDiagnostics(data) {
+    setDiagnosticState("ssr1value", "ssr1state", data.relays.ssr1,
+      "Реверс активен", "Реверс не активен");
+    setDiagnosticState("ssr2value", "ssr2state", data.relays.ssr2,
+      "Реверс активен", "Реверс не активен");
+    setDiagnosticState("ssr3value", "ssr3state", data.relays.ssr3,
+      "Реверс активен", "Реверс не активен");
+
+    setDiagnosticState("ssr4value", "ssr4state", data.mcp_power.enabled,
+      "GPIO2 LOW · питание включено", "GPIO2 HIGH · питание выключено");
+
+    el("servoOutputValue").textContent = data.servo.pulse_us + " мкс";
+    const servoState = el("servoOutputState");
+    servoState.textContent = data.servo.ready ? "PWM 50 Гц · ГОТОВ" : "PWM НЕ ГОТОВ";
+    servoState.className = "diag-state " + (data.servo.ready ? "ok" : "bad");
+
+    updateDacDiagnostic("Left", data.dacs.left);
+    updateDacDiagnostic("Right", data.dacs.right);
+    updateDacDiagnostic("Brush", data.dacs.brush);
+
+    el("relayPermitValue").textContent = data.relays.permitted ? "РАЗРЕШЕНО" : "ЗАБЛОКИРОВАНО";
+    const permitState = el("relayPermitState");
+    permitState.textContent = data.relays.permitted
+      ? "Выходы допускаются логикой" : "Команды реле заблокированы";
+    permitState.className = "diag-state " + (data.relays.permitted ? "ok" : "bad");
+  }
+
+  function updateSafetyDiagnostics(data) {
+    const reasons = [];
+    const radioStates = [
+      "Ожидание корректных входных сигналов",
+      "Ожидание нейтрального положения стиков",
+      "Подтверждение нейтрали перед повторным запуском",
+      "Радиоуправление разрешено",
+      "Потерян один или несколько радиоканалов"
+    ];
+
+    if (!data.calibration_ready) reasons.push("Не выполнена калибровка CH1–CH4.");
+    if (data.calibration_pending_save) reasons.push("Изменения калибровки ещё не сохранены.");
+
+    const lostChannels = data.channels
+      .filter(channel => !channel.signal_valid)
+      .map(channel => "CH" + channel.id);
+    if (lostChannels.length) reasons.push("Нет корректного сигнала: " + lostChannels.join(", ") + ".");
+
+    if (data.radio_state === 1 || data.radio_state === 2) {
+      reasons.push("Для повторного разрешения удерживайте CH1–CH4 в нейтрали не менее 250 мс.");
+    }
+    if (data.radio_state === 4) {
+      reasons.push("Обнаружена потеря радиосигнала. После восстановления подтвердите нейтраль.");
+    }
+    if (data.output_fault_lock) reasons.push("Сработала блокировка выходов после ошибки DAC.");
+    if (data.manual_dac_override) reasons.push("Включён ручной тестовый режим DAC; автоматическое управление приостановлено.");
+    if (!data.mcp_power.enabled) reasons.push("Питание MCP4725 через SSR4 не включено.");
+    if (!data.dacs.left.ready || !data.dacs.right.ready || !data.dacs.brush.ready) {
+      reasons.push("Не все MCP4725 доступны по I2C. Проверьте питание, адреса и шины.");
+    }
+    if (!data.servo.ready) reasons.push("Не инициализирован PWM-выход сервопривода GPIO4.");
+
+    const summary = el("safetySummary");
+    const list = el("safetyReasons");
+    if (data.armed) {
+      summary.textContent = "Общее разрешение управления активно. " + radioStates[data.radio_state];
+      summary.style.color = "var(--green)";
+    } else if (reasons.length) {
+      summary.textContent = "Управление заблокировано. Причин: " + reasons.length + ".";
+      summary.style.color = "var(--red)";
+    } else {
+      summary.textContent = "Общее разрешение не получено. " +
+        (radioStates[data.radio_state] || "Проверьте состояние системы.");
+      summary.style.color = "var(--orange)";
+    }
+
+    list.innerHTML = "";
+    reasons.forEach(reason => {
+      const item = document.createElement("li");
+      item.textContent = reason;
+      list.appendChild(item);
+    });
+    list.hidden = reasons.length === 0;
   }
 
   async function sendCalibrationCommand(path, confirmReset) {
@@ -391,8 +541,8 @@ esp_err_t telemetryHandler(httpd_req_t* request) {
     available = telemetryAvailable;
     portEXIT_CRITICAL(&telemetryMux);
 
-    char values[4][16];
-    for (uint8_t i = 0; i < 4; ++i) {
+    char values[6][16];
+    for (uint8_t i = 0; i < 6; ++i) {
         if (snapshot.channels[i].calibratedValid &&
             isfinite(snapshot.channels[i].normalizedValue)) {
             snprintf(values[i], sizeof(values[i]), "%.3f",
@@ -402,20 +552,34 @@ esp_err_t telemetryHandler(httpd_req_t* request) {
         }
     }
 
-    char json[1024];
+    char json[2048];
     const int written = snprintf(
         json, sizeof(json),
         "{\"ok\":true,\"available\":%s,\"updated_ms\":%lu,"
-        "\"calibration_ready\":%s,\"all_channels_valid\":%s,\"armed\":%s,"
+        "\"calibration_ready\":%s,\"calibration_pending_save\":%s,"
+        "\"all_channels_valid\":%s,\"armed\":%s,"
         "\"channels\":["
         "{\"id\":1,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s},"
         "{\"id\":2,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s},"
         "{\"id\":3,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s},"
-        "{\"id\":4,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s}]}",
+        "{\"id\":4,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s},"
+        "{\"id\":7,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s},"
+        "{\"id\":8,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s}],"
+        "\"speed_limit_percent\":%u,"
+        "\"servo\":{\"ready\":%s,\"pulse_us\":%u},"
+        "\"mcp_power\":{\"enabled\":%s,\"active_low\":true},"
+        "\"relays\":{\"ssr1\":%s,\"ssr2\":%s,\"ssr3\":%s,\"permitted\":%s},"
+        "\"dacs\":{"
+        "\"left\":{\"ready\":%s,\"code\":%u},"
+        "\"right\":{\"ready\":%s,\"code\":%u},"
+        "\"brush\":{\"ready\":%s,\"code\":%u}},"
+        "\"radio_state\":%u,\"radio_neutral\":%s,"
+        "\"manual_dac_override\":%s,\"output_fault_lock\":%s}",
 
         available ? "true" : "false",
         static_cast<unsigned long>(snapshot.updatedAtMs),
         snapshot.calibrationReady ? "true" : "false",
+        snapshot.calibrationPendingSave ? "true" : "false",
         snapshot.allChannelsValid ? "true" : "false",
         snapshot.armed ? "true" : "false",
 
@@ -433,7 +597,30 @@ esp_err_t telemetryHandler(httpd_req_t* request) {
 
         snapshot.channels[3].pulseUs, static_cast<unsigned long>(snapshot.channels[3].ageMs),
         snapshot.channels[3].signalValid ? "true" : "false",
-        snapshot.channels[3].calibratedValid ? "true" : "false", values[3]);
+        snapshot.channels[3].calibratedValid ? "true" : "false", values[3],
+
+        snapshot.channels[4].pulseUs, static_cast<unsigned long>(snapshot.channels[4].ageMs),
+        snapshot.channels[4].signalValid ? "true" : "false",
+        snapshot.channels[4].calibratedValid ? "true" : "false", values[4],
+
+        snapshot.channels[5].pulseUs, static_cast<unsigned long>(snapshot.channels[5].ageMs),
+        snapshot.channels[5].signalValid ? "true" : "false",
+        snapshot.channels[5].calibratedValid ? "true" : "false", values[5],
+
+        snapshot.speedLimitPercent,
+        snapshot.servoReady ? "true" : "false", snapshot.servoOutputPulseUs,
+        snapshot.mcpPowerEnabled ? "true" : "false",
+        snapshot.relaySsr1 ? "true" : "false",
+        snapshot.relaySsr2 ? "true" : "false",
+        snapshot.relaySsr3 ? "true" : "false",
+        snapshot.relayOutputsPermitted ? "true" : "false",
+        snapshot.dacLeftReady ? "true" : "false", snapshot.leftDacCode,
+        snapshot.dacRightReady ? "true" : "false", snapshot.rightDacCode,
+        snapshot.dacBrushReady ? "true" : "false", snapshot.brushDacCode,
+        static_cast<unsigned int>(snapshot.radioSafetyState),
+        snapshot.radioNeutral ? "true" : "false",
+        snapshot.manualDacOverride ? "true" : "false",
+        snapshot.outputFaultLock ? "true" : "false");
 
     if (written <= 0 || written >= static_cast<int>(sizeof(json))) {
         httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Telemetry serialization failed");

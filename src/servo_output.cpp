@@ -47,6 +47,7 @@ void ServoOutput::writePulseUs(uint16_t pulseUs) {
         constrain(pulseUs,
                   Config::SERVO_MIN_PULSE_US,
                   Config::SERVO_MAX_PULSE_US));
+    currentPulseUs_ = boundedPulse;
 
     constexpr uint32_t DUTY_RANGE =
         (1UL << Config::SERVO_PWM_RESOLUTION_BITS);
@@ -93,4 +94,8 @@ void ServoOutput::center() {
 
 bool ServoOutput::isReady() const {
     return ready_;
+}
+
+uint16_t ServoOutput::currentPulseUs() const {
+    return currentPulseUs_;
 }

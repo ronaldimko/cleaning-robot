@@ -7,7 +7,7 @@ constexpr char WEB_AP_SSID[] = "Crawler-Setup";
 constexpr uint8_t WEB_AP_CHANNEL = 6;
 constexpr uint8_t WEB_AP_MAX_CLIENTS = 2;
 constexpr uint16_t WEB_HTTP_PORT = 80;
-constexpr char WEB_UI_VERSION[] = "1.5.1";
+constexpr char WEB_UI_VERSION[] = "1.6.0";
 
 constexpr uint32_t SERIAL_BAUD = 115200;
 // Частота вывода диагностической телеметрии в Serial Monitor: 1 раз в секунду.
@@ -19,6 +19,7 @@ constexpr uint32_t DAC_UPDATE_INTERVAL_MS = 20;
 // Питание MCP4725 включается через SSR4 только после стартовой задержки.
 constexpr uint32_t MCP_POWER_RELAY_STARTUP_DELAY_MS = 2000;
 constexpr uint32_t MCP_POWER_SETTLE_DELAY_MS = 100;
+// SSR4: активный LOW. OFF = GPIO2 HIGH, ON = GPIO2 LOW.
 constexpr bool MCP_POWER_RELAY_ACTIVE_LOW = true;
 
 // Сервопривод: стандартный PWM 50 Гц, диапазон импульса 1000–2000 мкс.

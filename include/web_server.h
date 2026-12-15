@@ -38,15 +38,34 @@ struct WebCalibrationAxisTelemetry {
 };
 
 struct WebTelemetrySnapshot {
-    WebChannelTelemetry channels[4];
+    // Индексы: 0..3 = CH1..CH4, 4 = CH7, 5 = CH8.
+    WebChannelTelemetry channels[6];
     WebCalibrationAxisTelemetry axes[4];
     uint32_t updatedAtMs = 0;
+    uint16_t servoOutputPulseUs = 0;
+    uint16_t leftDacCode = 0;
+    uint16_t rightDacCode = 0;
+    uint16_t brushDacCode = 0;
+    uint8_t speedLimitPercent = 0;
+    uint8_t radioSafetyState = 0;
     bool calibrationReady = false;
     bool calibrationPendingSave = false;
     bool centersSet = false;
     bool rangeCapturing = false;
     bool allChannelsValid = false;
     bool armed = false;
+    bool radioNeutral = false;
+    bool manualDacOverride = false;
+    bool outputFaultLock = false;
+    bool servoReady = false;
+    bool mcpPowerEnabled = false;
+    bool relaySsr1 = false;
+    bool relaySsr2 = false;
+    bool relaySsr3 = false;
+    bool relayOutputsPermitted = false;
+    bool dacLeftReady = false;
+    bool dacRightReady = false;
+    bool dacBrushReady = false;
 };
 
 void webServerDisable();

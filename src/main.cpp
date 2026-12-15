@@ -56,6 +56,8 @@ Mcp4725Dac leftTrackDac;
 Mcp4725Dac rightTrackDac;
 Mcp4725Dac brushDac;
 bool dacDevicesReady = false;
+// Состояние команды SSR4: питание MCP включено (активный LOW на GPIO2).
+bool mcpPowerEnabled = false;
 bool manualDacOverride = false;
 bool radioDacWasEnabled = false;
 uint32_t lastDacUpdateMs = 0;
@@ -96,6 +98,7 @@ void enableMcpPowerAfterStartupDelay(uint32_t setupStartedAtMs) {
     }
 
     setMcpPowerRelay(true);
+    mcpPowerEnabled = true;
     // Даём стабилизироваться питанию MCP4725 до первого обращения по I2C.
     delay(Config::MCP_POWER_SETTLE_DELAY_MS);
 }
@@ -1224,7 +1227,7 @@ void setup() {
     terminal.println("Назначение: CH1 -> STEERING | CH2 -> THROTTLE | CH3 -> BRUSH | CH4 -> ACTUATOR.");
     terminal.println("CH3 brush switch: negative / neutral / positive; neutral band +/-25%.");
     terminal.println("Нормализованные значения доступны только после успешной калибровки.");
-    terminal.println("SSR1->LEFT_TRACK GPIO16 | SSR2->RIGHT_TRACK GPIO17 | SSR3->BRUSH GPIO13 | SSR4_MCP_POWER GPIO2 (2s delay) | GPIO23 UNUSED.");
+    terminal.println("SSR1->LEFT_TRACK GPIO16 | SSR2->RIGHT_TRACK GPIO17 | SSR3->BRUSH GPIO13 | SSR4_MCP_POWER GPIO2 active-LOW (OFF=HIGH, ON=LOW after 2s) | GPIO23 UNUSED.");
     terminal.println(Config::RELAY_GPIO_OUTPUTS_ENABLED
                        ? "SSR GPIO outputs ENABLED (bench): GPIO16/17/13."
                        : "SSR GPIO outputs DISABLED: pins remain INPUT.");
@@ -1587,46 +1590,6 @@ void loop() {
     // блокировке сервопривод получает нейтральный импульс 1500 мкс.
     servoOutput.update(snapshot.ch7, globalPermit && snapshot.ch7.valid);
 
-    // Публикуем только диагностический снимок для веб-панели 20 раз в секунду.
-    // HTTP-задача читает копию снимка и не обращается к объектам управления.
-    if (webServiceEnabled && nowMs - lastWebTelemetryMs >= 50U) {
-        lastWebTelemetryMs = nowMs;
-
-        const RadioChannelReading* rawChannels[4] = {
-            &snapshot.ch1, &snapshot.ch2, &snapshot.ch3, &snapshot.ch4
-        };
-        const CalibratedChannel calibratedChannels[4] = {
-            steering, throttle, brushInput, actuatorInput
-        };
-
-        WebTelemetrySnapshot webSnapshot{};
-        webSnapshot.updatedAtMs = nowMs;
-        webSnapshot.calibrationReady = radioCalibration.isReady();
-        webSnapshot.calibrationPendingSave = calibrationChangesPending;
-        webSnapshot.centersSet = radioCalibration.hasCenters();
-        webSnapshot.rangeCapturing = radioCalibration.isCapturingRange();
-        webSnapshot.allChannelsValid = snapshot.allChannelsValid;
-        webSnapshot.armed = globalPermit;
-
-        for (uint8_t i = 0; i < 4; ++i) {
-            const AxisCalibration& axis = radioCalibration.getAxis(i);
-            webSnapshot.axes[i].minUs = axis.minUs;
-            webSnapshot.axes[i].centerUs = axis.centerUs;
-            webSnapshot.axes[i].maxUs = axis.maxUs;
-            webSnapshot.axes[i].deadband = axis.deadband;
-            webSnapshot.axes[i].inverted = axis.inverted;
-
-            webSnapshot.channels[i].pulseUs = rawChannels[i]->pulseUs;
-            webSnapshot.channels[i].ageMs = rawChannels[i]->ageMs;
-            webSnapshot.channels[i].signalValid = rawChannels[i]->valid;
-            webSnapshot.channels[i].calibratedValid = calibratedChannels[i].valid;
-            webSnapshot.channels[i].normalizedValue = calibratedChannels[i].valid
-                ? calibratedChannels[i].value : 0.0f;
-        }
-
-        webServerUpdateTelemetry(webSnapshot);
-    }
-
     // 4. Рассчитать команды гусениц, щётки и актуатора. Физические DAC
     // управляются от радио только при валидных входах и разрешении безопасности.
     const DriveCommand drive = driveController.update(
@@ -1674,6 +1637,90 @@ void loop() {
         Config::RELAY_CHANNEL_REVERSE_THRESHOLD);
 
     const RelayOutputState relayState = relayController.update(relayRequests);
+
+    // Телеметрия публикуется после расчёта выходов, чтобы веб-диагностика
+    // показывала фактические команды последнего цикла управления.
+    if (webServiceEnabled && nowMs - lastWebTelemetryMs >= 50U) {
+        lastWebTelemetryMs = nowMs;
+
+        const RadioChannelReading* rawChannels[4] = {
+            &snapshot.ch1, &snapshot.ch2, &snapshot.ch3, &snapshot.ch4
+        };
+        const CalibratedChannel calibratedChannels[4] = {
+            steering, throttle, brushInput, actuatorInput
+        };
+
+        WebTelemetrySnapshot webSnapshot{};
+        webSnapshot.updatedAtMs = nowMs;
+        webSnapshot.calibrationReady = radioCalibration.isReady();
+        webSnapshot.calibrationPendingSave = calibrationChangesPending;
+        webSnapshot.centersSet = radioCalibration.hasCenters();
+        webSnapshot.rangeCapturing = radioCalibration.isCapturingRange();
+        webSnapshot.allChannelsValid = snapshot.allChannelsValid;
+        webSnapshot.armed = globalPermit;
+        webSnapshot.radioNeutral = safetyStatus.neutral;
+        webSnapshot.radioSafetyState = static_cast<uint8_t>(safetyStatus.state);
+        webSnapshot.manualDacOverride = manualDacOverride;
+        webSnapshot.outputFaultLock = outputFaultLock;
+
+        for (uint8_t i = 0; i < 4; ++i) {
+            const AxisCalibration& axis = radioCalibration.getAxis(i);
+            webSnapshot.axes[i].minUs = axis.minUs;
+            webSnapshot.axes[i].centerUs = axis.centerUs;
+            webSnapshot.axes[i].maxUs = axis.maxUs;
+            webSnapshot.axes[i].deadband = axis.deadband;
+            webSnapshot.axes[i].inverted = axis.inverted;
+
+            webSnapshot.channels[i].pulseUs = rawChannels[i]->pulseUs;
+            webSnapshot.channels[i].ageMs = rawChannels[i]->ageMs;
+            webSnapshot.channels[i].signalValid = rawChannels[i]->valid;
+            webSnapshot.channels[i].calibratedValid = calibratedChannels[i].valid;
+            webSnapshot.channels[i].normalizedValue = calibratedChannels[i].valid
+                ? calibratedChannels[i].value : 0.0f;
+        }
+
+        // CH7 управляет серво и отображается без отдельной MIN/CENTER/MAX-калибровки.
+        const uint16_t servoInputPulse = static_cast<uint16_t>(
+            constrain(snapshot.ch7.pulseUs,
+                      Config::RADIO_SPEED_LIMIT_MIN_US,
+                      Config::RADIO_SPEED_LIMIT_MAX_US));
+        webSnapshot.channels[4].pulseUs = snapshot.ch7.pulseUs;
+        webSnapshot.channels[4].ageMs = snapshot.ch7.ageMs;
+        webSnapshot.channels[4].signalValid = snapshot.ch7.valid;
+        webSnapshot.channels[4].calibratedValid = snapshot.ch7.valid;
+        webSnapshot.channels[4].normalizedValue = snapshot.ch7.valid
+            ? (static_cast<float>(servoInputPulse) - 1500.0f) / 500.0f
+            : 0.0f;
+
+        // CH8 отображает предел выходного сигнала двух тяговых MCP4725.
+        webSnapshot.channels[5].pulseUs = snapshot.ch8.pulseUs;
+        webSnapshot.channels[5].ageMs = snapshot.ch8.ageMs;
+        webSnapshot.channels[5].signalValid = snapshot.ch8.valid;
+        webSnapshot.channels[5].calibratedValid = snapshot.ch8.valid;
+        webSnapshot.channels[5].normalizedValue = snapshot.ch8.valid
+            ? trackMaximumScale : 0.0f;
+        webSnapshot.speedLimitPercent = static_cast<uint8_t>(
+            lroundf(trackMaximumScale * 100.0f));
+
+        webSnapshot.servoReady = servoOutput.isReady();
+        webSnapshot.servoOutputPulseUs = servoOutput.currentPulseUs();
+        webSnapshot.mcpPowerEnabled = mcpPowerEnabled;
+
+        // SSR1..SSR3 показывают программные команды GPIO, не обратную связь контактов реле.
+        webSnapshot.relaySsr1 = relayState.ch1Reverse;
+        webSnapshot.relaySsr2 = relayState.ch2Reverse;
+        webSnapshot.relaySsr3 = relayState.ch3Reverse;
+        webSnapshot.relayOutputsPermitted = relayState.outputsPermitted;
+
+        webSnapshot.dacLeftReady = leftTrackDac.isReady();
+        webSnapshot.dacRightReady = rightTrackDac.isReady();
+        webSnapshot.dacBrushReady = brushDac.isReady();
+        webSnapshot.leftDacCode = lastLeftDacCode;
+        webSnapshot.rightDacCode = lastRightDacCode;
+        webSnapshot.brushDacCode = lastBrushDacCode;
+
+        webServerUpdateTelemetry(webSnapshot);
+    }
 
     // 6. Диагностика обновляется 4 раза в секунду, не блокируя цикл.
     if (nowMs - lastDiagnosticMs >= Config::SERIAL_TELEMETRY_INTERVAL_MS) {

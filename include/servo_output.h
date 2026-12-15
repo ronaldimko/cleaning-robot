@@ -14,9 +14,11 @@ public:
 
     void center();
     bool isReady() const;
+    uint16_t currentPulseUs() const;
 
 private:
     bool ready_ = false;
+    uint16_t currentPulseUs_ = 0;
 
     void writePulseUs(uint16_t pulseUs);
 };
