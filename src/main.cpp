@@ -1178,6 +1178,11 @@ void setup() {
     // Это должно произойти до любой задержки на проверку сервисной перемычки.
     relayController.begin();
 
+    // SSR4 / GPIO2: удерживаем HIGH (OFF) с момента старта платы;
+    // по истечении 2 секунд от начала setup() переключаем GPIO2 в LOW (ON).
+    // После включения SSR4 остаётся активным, питание MCP таймером не отключаем.
+    enableMcpPowerAfterStartupDelay(setupStartedAtMs);
+
     const bool serviceWifiJumperInstalled = readServiceWifiJumperAtStartup();
 
     terminal.begin(Config::SERIAL_BAUD);
@@ -1186,9 +1191,7 @@ void setup() {
     radioInput.begin();
     servoOutput.begin();
 
-    // Питание MCP включается реле SSR4/GPIO2 через 2 секунды после старта платы.
-    // I2C и DAC инициализируются только после включения питания и короткой выдержки.
-    enableMcpPowerAfterStartupDelay(setupStartedAtMs);
+    // SSR4 уже включено по стартовому таймеру; инициализируем I2C и DAC.
     zeroAllDacsAtStartup();
 
     bool persistentOutputLock = false;
