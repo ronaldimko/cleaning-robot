@@ -122,7 +122,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   <div class="brand"><div class="brand-mark" aria-hidden="true">Б</div><div class="brand-name">ООО БИД</div></div>
   <div class="brand-rule" aria-hidden="true"></div>
   <div class="product-title"><h1>Гусеничная платформа</h1><p>Обзор <span style="color:var(--blue)">•</span> Калибровка <span style="color:var(--blue)">•</span> Диагностика</p></div>
-  <div class="topbar-spacer"></div><div class="topbar-device"><span class="device-icon">▰</span> Сервисная система ESP32</div><div class="version">WEB v1.6.2</div>
+  <div class="topbar-spacer"></div><div class="topbar-device"><span class="device-icon">▰</span> Сервисная система ESP32</div><div class="version">WEB v1.7.0</div>
 </header>
 <div class="app-layout">
 <nav class="sidebar" aria-label="Основная навигация">
