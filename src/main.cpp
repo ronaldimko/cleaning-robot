@@ -489,7 +489,7 @@ bool captureNeutralCenters(char* errorMessage, size_t errorMessageSize) {
     while (millis() - startMs < Config::RADIO_CENTER_CAPTURE_MS) {
         const RadioSnapshot snapshot = radioInput.read();
 
-        // CH7/CH8 намеренно не входят в эту проверку: их PWM только измеряется.
+        // CH7 (PWM) и CH8 (SBUS) не входят в эту проверку: они только измеряются.
         if (!snapshot.calibrationInputsValid()) {
             const RadioChannelReading* readings[4] = {
                 &snapshot.ch1, &snapshot.ch2, &snapshot.ch3, &snapshot.ch4
@@ -1285,7 +1285,7 @@ void setup() {
     terminal.println(Config::ACTUATOR_OUTPUTS_ENABLED && Config::ACTUATOR_LIMITS_CONFIGURED
                        ? "BTS7960 CH4 radio control ENABLED: full proportional PWM range."
                        : "BTS7960 actuator output DISABLED by configuration.");
-    terminal.println("Старт: ARM сразу после загрузки калибровки и появления валидных PWM CH1-CH4.");
+    terminal.println("Старт: ARM после валидных PWM CH1-CH4/CH7, свежего SBUS CH8 и нейтрали CH1-CH4 250 мс.");
     terminal.println("После потери сигнала/изменения калибровки повторный ARM только после нейтрали 250 мс.");
     terminal.println("SSR polarity: ACTIVE LOW (bench assumption); idle=HIGH, active=LOW.");
     terminal.println("Перед движением стиков проверьте, что при старте все SSR не активны.");
@@ -1323,7 +1323,7 @@ void printDiagnostics(const RadioSnapshot& snapshot,
     terminal.print(" | ");
     printChannel("CH4", 3, snapshot.ch4);
 
-    terminal.print(" | all PWM valid: ");
+    terminal.print(" | all inputs valid (PWM + SBUS): ");
     terminal.print(snapshot.allChannelsValid ? "YES" : "NO");
     terminal.print(" | SAFETY=");
 
