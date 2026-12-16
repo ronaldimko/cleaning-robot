@@ -16,13 +16,15 @@ struct RadioSnapshot {
     RadioChannelReading ch4;
     RadioChannelReading ch7;
     RadioChannelReading ch8;
+    // Состояние RF-связи по свежим SBUS-кадрам и флагам frame-lost/failsafe.
+    bool receiverLinkValid = false;
     // MIN/CENTER/MAX калибруются только для CH1–CH4.
     // CH7 считывается как PWM, CH8 декодируется из SBUS; они не калибруются.
     bool calibrationInputsValid() const {
         return ch1.valid && ch2.valid && ch3.valid && ch4.valid;
     }
 
-    // CH7 диагностический; CH8 задаёт ограничение тяговых DAC, при потере действует минимум.
+    // CH7 управляет сервоприводом; CH8 задаёт ограничение тяговых DAC.
     bool allChannelsValid = false;
 };
 
