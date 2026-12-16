@@ -26,7 +26,7 @@ CaptureState captures[CAPTURE_CHANNEL_COUNT];
 portMUX_TYPE captureMux = portMUX_INITIALIZER_UNLOCKED;
 
 uint8_t IRAM_ATTR channelPinForIsr(uint8_t channel) {
-    // GPIO36 и GPIO39 — входы без внутренних подтягивающих резисторов.
+    // GPIO34/35/36 — входы без внутренних подтягивающих резисторов.
     // В ISR используем switch, а не чтение массива из flash-памяти.
     switch (channel) {
         case 0: return Pins::RADIO_CH1_STEERING;
@@ -124,7 +124,7 @@ void RadioInput::begin() {
 
     resetCaptures();
 
-    // GPIO34/35/36/39 — входы без внутренних подтягивающих резисторов.
+    // GPIO34/35/36 — входы PWM; GPIO39 используется как UART2 RX для SBUS.
     for (uint8_t pin : channelPins) {
         pinMode(pin, INPUT);
     }
