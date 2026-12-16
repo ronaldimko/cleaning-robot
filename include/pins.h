@@ -11,10 +11,10 @@ constexpr uint8_t RADIO_CH2_THROTTLE = 34;
 constexpr uint8_t RADIO_CH3_BRUSH = 32;
 constexpr uint8_t RADIO_CH4_ACTUATOR = 33;
 
-// Дополнительные каналы радиоприёмника:
-// CH7 управляет сервоприводом, CH8 ограничивает скорость гусениц.
+// Дополнительные каналы MC8RE-V2: CH7 доступен как PWM, CH8 — только через SBUS.
+
 constexpr uint8_t RADIO_CH7_SERVO = 36;       // GPIO36, только вход.
-constexpr uint8_t RADIO_CH8_SPEED_LIMIT = 39; // GPIO39, только вход.
+constexpr uint8_t RADIO_SBUS_RX = 39;   // UART2 RX после аппаратного инвертора SBUS.
 
 // Дополнительные исполнительные выходы.
 constexpr uint8_t MCP_POWER_RELAY = 23; // SSR4: питание трёх MCP4725, активный LOW.
