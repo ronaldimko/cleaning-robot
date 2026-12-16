@@ -37,7 +37,7 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
         ch4 >= -1.0f && ch4 <= 1.0f;
 
     const bool inputsValid =
-        allPwmChannelsValid && calibrationReady && valuesInRange;
+        allRequiredInputsValid && calibrationReady && valuesInRange;
     result.inputsValid = inputsValid;
 
     if (!calibrationReady) {
