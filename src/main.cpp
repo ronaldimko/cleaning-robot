@@ -640,7 +640,20 @@ float speedLimitScaleFromRadio(const RadioChannelReading& channel) {
            static_cast<float>(inputRange);
 }
 
-uint16_t trackSpeedToDacCode(float speed) {
+uint16_t dacMaxCodeFromRadio(const RadioChannelReading& channel) {
+    if (!channel.valid) {
+        return 0;
+    }
+
+    const float knob = speedLimitScaleFromRadio(channel);
+    // MCP4725 VOUT is proportional to VDD; this assumes the configured VDD.
+    const float maxVoltage = Config::TRACK_DAC_MAX_VOLTAGE_MIN + knob *
+        (Config::TRACK_DAC_MAX_VOLTAGE_MAX - Config::TRACK_DAC_MAX_VOLTAGE_MIN);
+    return static_cast<uint16_t>(lroundf(
+        (maxVoltage / Config::MCP4725_VDD_VOLTS) * 4095.0f));
+}
+
+uint16_t trackSpeedToDacCode(float speed, uint16_t maxCode) {
     if (!isfinite(speed)) {
         return 0;
     }
@@ -653,7 +666,7 @@ uint16_t trackSpeedToDacCode(float speed) {
 
     // Плавно масштабируем оставшийся диапазон 0..1 после порога.
     const float effectiveSpeed = (magnitude - threshold) / (1.0f - threshold);
-    return static_cast<uint16_t>(lroundf(effectiveSpeed * 4095.0f));
+    return static_cast<uint16_t>(lroundf(effectiveSpeed * maxCode));
 }
 
 bool writeAllDacsZero() {
@@ -668,6 +681,7 @@ bool writeAllDacsZero() {
 
 bool updateRadioDacOutputs(const DriveCommand& drive,
                            const BrushCommand& brush,
+                           const RadioChannelReading& ch8,
                            bool permitted,
                            uint32_t nowMs) {
     // Ручные команды dac ... удерживают выбранные тестовые уровни,
@@ -695,12 +709,11 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
     }
     lastDacUpdateMs = nowMs;
 
-    // Скорость задаётся модулем команды, направление выбирается SSR1/SSR2/SSR3.
-    const uint16_t leftRequestedCode = trackSpeedToDacCode(drive.left);
-    const uint16_t rightRequestedCode = trackSpeedToDacCode(drive.right);
-    // CH7/CH8 — только диагностика и не влияют на команды выходов.
-    const uint16_t leftCode = leftRequestedCode;
-    const uint16_t rightCode = rightRequestedCode;
+    // CH8 задаёт верхний предел только тяговых DAC.
+    // При недействительном SBUS тяговые DAC получают нулевой код.
+    const uint16_t maxCode = dacMaxCodeFromRadio(ch8);
+    const uint16_t leftCode = trackSpeedToDacCode(drive.left, maxCode);
+    const uint16_t rightCode = trackSpeedToDacCode(drive.right, maxCode);
     const uint16_t brushCode = speedToDacCode(brush.speed);
 
     const bool leftOk = leftTrackDac.writeRaw(leftCode);
@@ -1269,7 +1282,7 @@ void setup() {
     terminal.println(Config::ACTUATOR_OUTPUTS_ENABLED && Config::ACTUATOR_LIMITS_CONFIGURED
                        ? "BTS7960 CH4 radio control ENABLED: full proportional PWM range."
                        : "BTS7960 actuator output DISABLED by configuration.");
-    terminal.println("Старт: ARM после валидных PWM CH1-CH4 и нейтрали CH1-CH4 250 мс. CH7/CH8 только мониторятся.");
+    terminal.println("Старт: ARM после валидных PWM CH1-CH4 и нейтрали 250 мс. CH8 задаёт предел тяговых DAC 2,5-5 В.");
     terminal.println("После потери сигнала/изменения калибровки повторный ARM только после нейтрали 250 мс.");
     terminal.println("SSR polarity: ACTIVE LOW (bench assumption); idle=HIGH, active=LOW.");
     terminal.println("Перед движением стиков проверьте, что при старте все SSR не активны.");
@@ -1420,7 +1433,7 @@ void processWebCalibrationCommands() {
         case WebCalibrationCommandType::CENTER:
             success = captureNeutralCenters(centerErrorMessage, sizeof(centerErrorMessage));
             message = success
-                ? "Центр CH1–CH4 измерен. CH7/CH8 только отображаются. Теперь соберите MIN/MAX CH1–CH4."
+                ? "Центр CH1–CH4 измерен. CH7 только отображается; CH8 задаёт предел тяговых DAC. Теперь соберите MIN/MAX CH1–CH4."
                 : (centerErrorMessage[0] != '\0'
                     ? centerErrorMessage
                     : "Ошибка измерения центра CH1–CH4. Проверьте PWM и DAC.");
@@ -1641,7 +1654,7 @@ void loop() {
     const bool radioDacPermit =
         allCalibratedInputsValid && globalPermit && drive.valid && brush.valid;
     const bool dacOutputsHealthy =
-        updateRadioDacOutputs(drive, brush, radioDacPermit, nowMs);
+        updateRadioDacOutputs(drive, brush, snapshot.ch8, radioDacPermit, nowMs);
 
     // В стендовом режиме проверка SSR не должна зависеть от наличия всех трёх DAC:
     // это позволяет отдельно проверить релейную плату. Глобальная радиоблокировка
@@ -1650,10 +1663,10 @@ void loop() {
     const bool relayPermit = relayControlPermit(
         globalPermit, dacOutputsHealthy, Config::BENCH_TEST_MODE);
 
-    // При минимальном ограничении CH8 (0%) не переключаем реле реверса
-    // гусениц: фактическое задание обоих траковых DAC равно нулю.
-    const float relayLeftSpeed = drive.left;
-    const float relayRightSpeed = drive.right;
+    // При потере SBUS CH8 тяговые DAC равны нулю; SSR гусениц не переключаем.
+    // Управление реверсом щётки остаётся независимым от CH8.
+    const float relayLeftSpeed = snapshot.ch8.valid ? drive.left : 0.0f;
+    const float relayRightSpeed = snapshot.ch8.valid ? drive.right : 0.0f;
 
     const RelayRequests relayRequests = mapRelayRequests(
         relayLeftSpeed, relayRightSpeed,
@@ -1719,7 +1732,7 @@ void loop() {
               static_cast<float>(Config::RADIO_SPEED_LIMIT_MAX_US - Config::RADIO_SPEED_LIMIT_MIN_US)
             : 0.0f;
 
-        // CH8 отображает предел выходного сигнала двух тяговых MCP4725.
+        // CH8 задаёт максимальный выход двух тяговых MCP4725 (2,5..5 В при VDD=5 В).
         webSnapshot.channels[5].pulseUs = snapshot.ch8.pulseUs;
         webSnapshot.channels[5].ageMs = snapshot.ch8.ageMs;
         webSnapshot.channels[5].signalValid = snapshot.ch8.valid;

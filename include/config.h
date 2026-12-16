@@ -33,9 +33,13 @@ constexpr uint16_t SERVO_NEUTRAL_PULSE_US = 1500;
 constexpr uint16_t SERVO_MAX_PULSE_US = 2000;
 
 // CH8 из SBUS: raw 200..1800 преобразуется в эквивалент 1000..2000 мкс.
-// 1000 = 0%, 1500 = 50%, 2000 = 100% максимального кода левого/правого DAC.
+// Регулятор задаёт предел MCP4725: 1000 = 2,5 В, 2000 = 5 В (при VDD=5 В).
 constexpr uint16_t RADIO_SPEED_LIMIT_MIN_US = 1000;
 constexpr uint16_t RADIO_SPEED_LIMIT_MAX_US = 2000;
+// Расчёт ограничения тяговых MCP4725; фактический VDD модулей нужно подтвердить.
+constexpr float MCP4725_VDD_VOLTS = 5.0f;
+constexpr float TRACK_DAC_MAX_VOLTAGE_MIN = 2.5f;
+constexpr float TRACK_DAC_MAX_VOLTAGE_MAX = 5.0f;
 
 // MC8RE-V2 PWM: nominal 1000-2000 us; with trim/mixing may be 880-2120 us.
 // These are broad plausibility bounds, not joystick calibration endpoints.

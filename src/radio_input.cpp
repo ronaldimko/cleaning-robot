@@ -246,7 +246,7 @@ RadioSnapshot RadioInput::read() {
     }
     snapshot.ch8 = ch8;
 
-    // CH7 и CH8 отображаются в веб-панели, но не блокируют основные выходы.
+    // CH7 используется только для веб-диагностики; CH8 ограничивает выходы MCP4725.
     snapshot.allChannelsValid = snapshot.calibrationInputsValid();
 
     return snapshot;
