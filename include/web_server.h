@@ -42,7 +42,6 @@ struct WebTelemetrySnapshot {
     WebChannelTelemetry channels[6];
     WebCalibrationAxisTelemetry axes[4];
     uint32_t updatedAtMs = 0;
-    uint16_t servoOutputPulseUs = 0;
     uint16_t leftDacCode = 0;
     uint16_t rightDacCode = 0;
     uint16_t brushDacCode = 0;
@@ -57,7 +56,6 @@ struct WebTelemetrySnapshot {
     bool radioNeutral = false;
     bool manualDacOverride = false;
     bool outputFaultLock = false;
-    bool servoReady = false;
     bool mcpPowerEnabled = false;
     bool relaySsr1 = false;
     bool relaySsr2 = false;

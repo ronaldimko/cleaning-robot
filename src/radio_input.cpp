@@ -246,10 +246,8 @@ RadioSnapshot RadioInput::read() {
     }
     snapshot.ch8 = ch8;
 
-    // Общее разрешение требует PWM CH1–CH4/CH7 и свежий SBUS CH8 без lost/failsafe.
-    snapshot.allChannelsValid =
-        snapshot.calibrationInputsValid() &&
-        snapshot.ch7.valid && snapshot.ch8.valid;
+    // CH7 и CH8 отображаются в веб-панели, но не блокируют основные выходы.
+    snapshot.allChannelsValid = snapshot.calibrationInputsValid();
 
     return snapshot;
 }

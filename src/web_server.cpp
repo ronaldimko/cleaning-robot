@@ -146,8 +146,8 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       <article class="channel-card ch2"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↕</span><div><div class="channel-name">CH2</div><div class="channel-function">Движение</div></div></div><span class="pill" id="ch2state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch2pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch2bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch2value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch2age">— мс</strong></div></article>
       <article class="channel-card ch3"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">≋</span><div><div class="channel-name">CH3</div><div class="channel-function">Щётка</div></div></div><span class="pill" id="ch3state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch3pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch3bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch3value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch3age">— мс</strong></div></article>
       <article class="channel-card ch4"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↔</span><div><div class="channel-name">CH4</div><div class="channel-function">Актуатор</div></div></div><span class="pill" id="ch4state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch4pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch4bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch4value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch4age">— мс</strong></div></article>
-      <article class="channel-card ch7"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↻</span><div><div class="channel-name">CH7</div><div class="channel-function">Сервопривод · GPIO36 · без калибровки</div></div></div><span class="pill" id="ch7state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM приёмника · мкс</span><strong class="pulse-value" id="ch7pulse">—</strong></div><div class="axis-track linear"><div class="axis-fill" id="ch7bar"></div></div><div class="range-labels"><span>0%</span><span>75%</span><span>150%</span></div><div class="command-line"><span class="metric-label">Задание сервопривода</span><strong class="channel-value" id="ch7value">—</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch7age">— мс</strong></div></article>
-      <article class="channel-card ch8"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">⌁</span><div><div class="channel-name">CH8</div><div class="channel-function">Ограничение скорости · SBUS CH8 · GPIO39 UART RX</div></div></div><span class="pill" id="ch8state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">SBUS CH8 · эквивалент, мкс</span><strong class="pulse-value" id="ch8pulse">—</strong></div><div class="axis-track linear"><div class="axis-fill" id="ch8bar"></div></div><div class="range-labels"><span>0%</span><span>50%</span><span>100%</span></div><div class="command-line"><span class="metric-label">Максимум гусениц</span><strong class="channel-value" id="ch8value">—</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch8age">— мс</strong></div></article>
+      <article class="channel-card ch7"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↻</span><div><div class="channel-name">CH7</div><div class="channel-function">Мониторинг PWM · GPIO36 · без калибровки</div></div></div><span class="pill" id="ch7state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM приёмника · мкс</span><strong class="pulse-value" id="ch7pulse">—</strong></div><div class="axis-track linear"><div class="axis-fill" id="ch7bar"></div></div><div class="range-labels"><span>0%</span><span>75%</span><span>150%</span></div><div class="command-line"><span class="metric-label">Уровень сигнала</span><strong class="channel-value" id="ch7value">—</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch7age">— мс</strong></div></article>
+      <article class="channel-card ch8"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">⌁</span><div><div class="channel-name">CH8</div><div class="channel-function">Мониторинг SBUS · GPIO39 UART RX</div></div></div><span class="pill" id="ch8state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">SBUS CH8 · эквивалент, мкс</span><strong class="pulse-value" id="ch8pulse">—</strong></div><div class="axis-track linear"><div class="axis-fill" id="ch8bar"></div></div><div class="range-labels"><span>0%</span><span>50%</span><span>100%</span></div><div class="command-line"><span class="metric-label">Уровень сигнала</span><strong class="channel-value" id="ch8value">—</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch8age">— мс</strong></div></article>
     </div>
     <p class="panel-kicker" id="telemetryTime" style="margin:11px 2px 0">Ожидание данных радиоприёмника…</p>
   </section>
@@ -155,7 +155,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   <div class="work-grid" id="calibration">
     <section class="panel calibration-panel" aria-labelledby="calibrationTitle">
       <div class="panel-head"><h2 id="calibrationTitle">Калибровка каналов</h2><span class="panel-kicker">Профиль радиоуправления</span></div>
-      <div class="calibration-intro">Калибруются только CH1–CH4. CH7 (сервопривод) и CH8 (ограничение скорости из SBUS) не калибруются: для CH7 измеряются PWM/возраст/проценты, для CH8 — SBUS-значение/возраст/проценты. Полная процедура: 1) «Измерить центр»; 2) «Начать сбор диапазонов»; 3) провести каждый из CH1–CH4 через MIN и MAX; 4) «Завершить проверку»; 5) «Сохранить калибровку». До успешного сохранения полного профиля приводы остаются заблокированными. Перед калибровкой отключите силовое питание двигателей и актуатора.</div>
+      <div class="calibration-intro">Калибруются только CH1–CH4. CH7 и CH8 не калибруются и используются только для мониторинга сигнала в этой панели. Полная процедура: 1) «Измерить центр»; 2) «Начать сбор диапазонов»; 3) провести каждый из CH1–CH4 через MIN и MAX; 4) «Завершить проверку»; 5) «Сохранить калибровку». До успешного сохранения полного профиля приводы остаются заблокированными. Перед калибровкой отключите силовое питание двигателей и актуатора.</div>
       <div class="calibration-list">
         <div class="axis-setting"><div class="axis-caption"><div class="channel-name">CH1 · Поворот</div><div class="axis-range" id="axis1range">Диапазон ещё не измерен</div></div><div class="axis-value"><span>MIN</span><strong id="min1">—</strong></div><div class="axis-value"><span>CENTER</span><strong id="center1">—</strong></div><div class="axis-value"><span>MAX</span><strong id="max1">—</strong></div><label class="deadband-field"><span>Deadband</span><input class="axis-input" type="number" id="db1" min="0" max="0.20" step="0.01" value="0.04" aria-label="Deadband CH1"></label><div class="axis-actions"><label class="axis-check"><input type="checkbox" id="inv1">Инверсия</label><button class="axis-apply" id="apply1" onclick="applyAxisSettings(1)">Применить и сохранить</button></div></div>
         <div class="axis-setting"><div class="axis-caption"><div class="channel-name">CH2 · Движение</div><div class="axis-range" id="axis2range">Диапазон ещё не измерен</div></div><div class="axis-value"><span>MIN</span><strong id="min2">—</strong></div><div class="axis-value"><span>CENTER</span><strong id="center2">—</strong></div><div class="axis-value"><span>MAX</span><strong id="max2">—</strong></div><label class="deadband-field"><span>Deadband</span><input class="axis-input" type="number" id="db2" min="0" max="0.20" step="0.01" value="0.04" aria-label="Deadband CH2"></label><div class="axis-actions"><label class="axis-check"><input type="checkbox" id="inv2">Инверсия</label><button class="axis-apply" id="apply2" onclick="applyAxisSettings(2)">Применить и сохранить</button></div></div>
@@ -190,7 +190,6 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       <article class="diagnostic-card"><div class="diagnostic-title">SSR2 · GPIO17</div><div class="diagnostic-subtitle">Команда реверса правой гусеницы</div><div class="diagnostic-value" id="ssr2value">—</div><span class="diag-state" id="ssr2state">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">SSR3 · GPIO13</div><div class="diagnostic-subtitle">Команда реверса щётки</div><div class="diagnostic-value" id="ssr3value">—</div><span class="diag-state" id="ssr3state">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">SSR4 · GPIO23</div><div class="diagnostic-subtitle">Питание MCP · активный LOW, OFF = HIGH</div><div class="diagnostic-value" id="ssr4value">—</div><span class="diag-state" id="ssr4state">Нет данных</span></article>
-      <article class="diagnostic-card"><div class="diagnostic-title">Сервопривод · GPIO4</div><div class="diagnostic-subtitle">Последний сформированный PWM</div><div class="diagnostic-value" id="servoOutputValue">—</div><span class="diag-state" id="servoOutputState">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">MCP4725 · левая гусеница</div><div class="diagnostic-subtitle">I2C0 · адрес 0x60</div><div class="diagnostic-value" id="dacLeftCode">—</div><div class="dac-meter"><span id="dacLeftMeter"></span></div><span class="diag-state" id="dacLeftState">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">MCP4725 · правая гусеница</div><div class="diagnostic-subtitle">I2C0 · адрес 0x61</div><div class="diagnostic-value" id="dacRightCode">—</div><div class="dac-meter"><span id="dacRightMeter"></span></div><span class="diag-state" id="dacRightState">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">MCP4725 · щётка</div><div class="diagnostic-subtitle">I2C1 · адрес 0x61</div><div class="diagnostic-value" id="dacBrushCode">—</div><div class="dac-meter"><span id="dacBrushMeter"></span></div><span class="diag-state" id="dacBrushState">Нет данных</span></article>
@@ -353,11 +352,6 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
     setDiagnosticState("ssr4value", "ssr4state", data.mcp_power.enabled,
       "GPIO23 LOW · питание включено", "GPIO23 HIGH · питание выключено");
 
-    el("servoOutputValue").textContent = data.servo.pulse_us + " мкс";
-    const servoState = el("servoOutputState");
-    servoState.textContent = data.servo.ready ? "PWM 50 Гц · ГОТОВ" : "PWM НЕ ГОТОВ";
-    servoState.className = "diag-state " + (data.servo.ready ? "ok" : "bad");
-
     updateDacDiagnostic("Left", data.dacs.left);
     updateDacDiagnostic("Right", data.dacs.right);
     updateDacDiagnostic("Brush", data.dacs.brush);
@@ -383,6 +377,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
     if (data.calibration_pending_save) reasons.push("Изменения калибровки ещё не сохранены.");
 
     const lostChannels = data.channels
+      .filter(channel => channel.id <= 4)
       .filter(channel => !channel.signal_valid)
       .map(channel => "CH" + channel.id);
     if (lostChannels.length) reasons.push("Нет корректного сигнала: " + lostChannels.join(", ") + ".");
@@ -399,8 +394,6 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
     if (!data.dacs.left.ready || !data.dacs.right.ready || !data.dacs.brush.ready) {
       reasons.push("Не все MCP4725 доступны по I2C. Проверьте питание, адреса и шины.");
     }
-    if (!data.servo.ready) reasons.push("Не инициализирован PWM-выход сервопривода GPIO4.");
-
     const summary = el("safetySummary");
     const list = el("safetyReasons");
     if (data.armed) {
@@ -579,7 +572,6 @@ esp_err_t telemetryHandler(httpd_req_t* request) {
         "{\"id\":7,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s},"
         "{\"id\":8,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s}],"
         "\"speed_limit_percent\":%u,"
-        "\"servo\":{\"ready\":%s,\"pulse_us\":%u},"
         "\"mcp_power\":{\"enabled\":%s,\"active_low\":true},"
         "\"relays\":{\"ssr1\":%s,\"ssr2\":%s,\"ssr3\":%s,\"permitted\":%s},"
         "\"dacs\":{"
@@ -621,7 +613,6 @@ esp_err_t telemetryHandler(httpd_req_t* request) {
         snapshot.channels[5].calibratedValid ? "true" : "false", values[5],
 
         snapshot.speedLimitPercent,
-        snapshot.servoReady ? "true" : "false", snapshot.servoOutputPulseUs,
         snapshot.mcpPowerEnabled ? "true" : "false",
         snapshot.relaySsr1 ? "true" : "false",
         snapshot.relaySsr2 ? "true" : "false",

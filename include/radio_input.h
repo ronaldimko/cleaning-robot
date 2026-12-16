@@ -22,7 +22,7 @@ struct RadioSnapshot {
         return ch1.valid && ch2.valid && ch3.valid && ch4.valid;
     }
 
-    // Общее разрешение требует CH1–CH4, CH7 PWM и CH8 из свежего SBUS без lost/failsafe.
+    // CH7 и CH8 диагностические; работоспособность управления зависит только от CH1–CH4.
     bool allChannelsValid = false;
 };
 

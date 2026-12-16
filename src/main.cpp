@@ -9,7 +9,6 @@
 #include "pins.h"
 #include "config.h"
 #include "radio_input.h"
-#include "servo_output.h"
 #include "radio_calibration.h"
 #include "drive_control.h"
 #include "brush_control.h"
@@ -29,7 +28,6 @@ TerminalOutputDisabled terminal;
 
 namespace {
 RadioInput radioInput;
-ServoOutput servoOutput;
 TwoWire secondaryI2c(1);
 bool primaryI2cInitialized = false;
 bool secondaryI2cInitialized = false;
@@ -642,15 +640,6 @@ float speedLimitScaleFromRadio(const RadioChannelReading& channel) {
            static_cast<float>(inputRange);
 }
 
-uint16_t applyTrackDacMaximum(uint16_t requestedCode, float maximumScale) {
-    if (!isfinite(maximumScale)) {
-        return 0;
-    }
-    const float boundedScale = constrain(maximumScale, 0.0f, 1.0f);
-    return static_cast<uint16_t>(
-        lroundf(static_cast<float>(requestedCode) * boundedScale));
-}
-
 uint16_t trackSpeedToDacCode(float speed) {
     if (!isfinite(speed)) {
         return 0;
@@ -680,7 +669,6 @@ bool writeAllDacsZero() {
 bool updateRadioDacOutputs(const DriveCommand& drive,
                            const BrushCommand& brush,
                            bool permitted,
-                           float trackMaximumScale,
                            uint32_t nowMs) {
     // Ручные команды dac ... удерживают выбранные тестовые уровни,
     // пока оператор явно не отправит "dac auto".
@@ -710,12 +698,9 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
     // Скорость задаётся модулем команды, направление выбирается SSR1/SSR2/SSR3.
     const uint16_t leftRequestedCode = trackSpeedToDacCode(drive.left);
     const uint16_t rightRequestedCode = trackSpeedToDacCode(drive.right);
-    // CH8 ограничивает только максимальный сигнал гусеничных DAC.
-    // DAC щётки продолжает работать в своём полном диапазоне.
-    const uint16_t leftCode =
-        applyTrackDacMaximum(leftRequestedCode, trackMaximumScale);
-    const uint16_t rightCode =
-        applyTrackDacMaximum(rightRequestedCode, trackMaximumScale);
+    // CH7/CH8 — только диагностика и не влияют на команды выходов.
+    const uint16_t leftCode = leftRequestedCode;
+    const uint16_t rightCode = rightRequestedCode;
     const uint16_t brushCode = speedToDacCode(brush.speed);
 
     const bool leftOk = leftTrackDac.writeRaw(leftCode);
@@ -1226,7 +1211,6 @@ void setup() {
     delay(150);
     beginBts7960Pwm();
     radioInput.begin();
-    servoOutput.begin();
 
     // SSR4 уже включено по стартовому таймеру; инициализируем I2C и DAC.
     zeroAllDacsAtStartup();
@@ -1285,7 +1269,7 @@ void setup() {
     terminal.println(Config::ACTUATOR_OUTPUTS_ENABLED && Config::ACTUATOR_LIMITS_CONFIGURED
                        ? "BTS7960 CH4 radio control ENABLED: full proportional PWM range."
                        : "BTS7960 actuator output DISABLED by configuration.");
-    terminal.println("Старт: ARM после валидных PWM CH1-CH4/CH7, свежего SBUS CH8 и нейтрали CH1-CH4 250 мс.");
+    terminal.println("Старт: ARM после валидных PWM CH1-CH4 и нейтрали CH1-CH4 250 мс. CH7/CH8 только мониторятся.");
     terminal.println("После потери сигнала/изменения калибровки повторный ARM только после нейтрали 250 мс.");
     terminal.println("SSR polarity: ACTIVE LOW (bench assumption); idle=HIGH, active=LOW.");
     terminal.println("Перед движением стиков проверьте, что при старте все SSR не активны.");
@@ -1323,7 +1307,7 @@ void printDiagnostics(const RadioSnapshot& snapshot,
     terminal.print(" | ");
     printChannel("CH4", 3, snapshot.ch4);
 
-    terminal.print(" | all inputs valid (PWM + SBUS): ");
+    terminal.print(" | CH1-CH4 valid: ");
     terminal.print(snapshot.allChannelsValid ? "YES" : "NO");
     terminal.print(" | SAFETY=");
 
@@ -1599,7 +1583,6 @@ void loop() {
     const CalibratedChannel actuatorInput = radioCalibration.normalize(3, snapshot.ch4);
 
     const uint32_t nowMs = millis();
-    const float trackMaximumScale = speedLimitScaleFromRadio(snapshot.ch8);
     const bool allCalibratedInputsValid =
         snapshot.allChannelsValid &&
         steering.valid && throttle.valid && brushInput.valid && actuatorInput.valid;
@@ -1633,10 +1616,6 @@ void loop() {
         safetyStatus.armed && !calibrationChangesPending &&
         !manualDacOverride && !outputFaultLock;
 
-    // CH7 управляет сервоприводом на GPIO4. При потере CH7 или общей
-    // блокировке сервопривод получает нейтральный импульс 1500 мкс.
-    servoOutput.update(snapshot.ch7, globalPermit && snapshot.ch7.valid);
-
     // 4. Рассчитать команды гусениц, щётки и актуатора. Физические DAC
     // управляются от радио только при валидных входах и разрешении безопасности.
     const DriveCommand drive = driveController.update(
@@ -1662,7 +1641,7 @@ void loop() {
     const bool radioDacPermit =
         allCalibratedInputsValid && globalPermit && drive.valid && brush.valid;
     const bool dacOutputsHealthy =
-        updateRadioDacOutputs(drive, brush, radioDacPermit, trackMaximumScale, nowMs);
+        updateRadioDacOutputs(drive, brush, radioDacPermit, nowMs);
 
     // В стендовом режиме проверка SSR не должна зависеть от наличия всех трёх DAC:
     // это позволяет отдельно проверить релейную плату. Глобальная радиоблокировка
@@ -1673,8 +1652,8 @@ void loop() {
 
     // При минимальном ограничении CH8 (0%) не переключаем реле реверса
     // гусениц: фактическое задание обоих траковых DAC равно нулю.
-    const float relayLeftSpeed = trackMaximumScale > 0.0f ? drive.left : 0.0f;
-    const float relayRightSpeed = trackMaximumScale > 0.0f ? drive.right : 0.0f;
+    const float relayLeftSpeed = drive.left;
+    const float relayRightSpeed = drive.right;
 
     const RelayRequests relayRequests = mapRelayRequests(
         relayLeftSpeed, relayRightSpeed,
@@ -1726,9 +1705,7 @@ void loop() {
                 ? calibratedChannels[i].value : 0.0f;
         }
 
-        // CH7 управляет сервоприводом без MIN/CENTER/MAX-калибровки.
-        // Для веб-панели это линейная шкала 0..1, то есть 0..150%,
-        // а не двусторонняя ось с нейтралью.
+        // CH7 — только мониторинг PWM, без влияния на выходы.
         const uint16_t servoInputPulse = static_cast<uint16_t>(
             constrain(snapshot.ch7.pulseUs,
                       Config::RADIO_SPEED_LIMIT_MIN_US,
@@ -1747,13 +1724,12 @@ void loop() {
         webSnapshot.channels[5].ageMs = snapshot.ch8.ageMs;
         webSnapshot.channels[5].signalValid = snapshot.ch8.valid;
         webSnapshot.channels[5].calibratedValid = snapshot.ch8.valid;
+        const float ch8MonitorScale = speedLimitScaleFromRadio(snapshot.ch8);
         webSnapshot.channels[5].normalizedValue = snapshot.ch8.valid
-            ? trackMaximumScale : 0.0f;
+            ? ch8MonitorScale : 0.0f;
         webSnapshot.speedLimitPercent = static_cast<uint8_t>(
-            lroundf(trackMaximumScale * 100.0f));
+            lroundf(ch8MonitorScale * 100.0f));
 
-        webSnapshot.servoReady = servoOutput.isReady();
-        webSnapshot.servoOutputPulseUs = servoOutput.currentPulseUs();
         webSnapshot.mcpPowerEnabled = mcpPowerEnabled;
 
         // SSR1..SSR3 показывают программные команды GPIO, не обратную связь контактов реле.
