@@ -17,6 +17,20 @@ struct SbusDecodedFrame {
 
 // Decode one already-framed logical SBUS packet.
 // Electrical inversion must be handled in hardware before UART RX.
+// Convert the receiver-manual SBUS range 200..1800 to the
+// existing CH8 equivalent-pulse scale 1000..2000 us. No endpoint calibration.
+inline bool sbusChannelToPulseUs(uint16_t raw, uint16_t& pulseUs) {
+    if (raw < 200U || raw > 1800U) {
+        pulseUs = 0;
+        return false;
+    }
+    constexpr uint32_t INPUT_SPAN = 1600U;
+    const uint32_t offset = static_cast<uint32_t>(raw - 200U);
+    pulseUs = static_cast<uint16_t>(
+        1000U + (offset * 1000U + INPUT_SPAN / 2U) / INPUT_SPAN);
+    return true;
+}
+
 inline bool decodeSbusFrame(const uint8_t* frame, SbusDecodedFrame& decoded) {
     if (frame == nullptr || frame[0] != 0x0F || frame[24] != 0x00) {
         return false;
