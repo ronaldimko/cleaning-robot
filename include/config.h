@@ -32,8 +32,8 @@ constexpr uint16_t SERVO_MIN_PULSE_US = 1000;
 constexpr uint16_t SERVO_NEUTRAL_PULSE_US = 1500;
 constexpr uint16_t SERVO_MAX_PULSE_US = 2000;
 
-// CH8: положение 1000–2000 мкс задаёт предел выходного сигнала левого/правого DAC.
-// 1000 мкс = 0%, 1500 мкс = 50%, 2000 мкс = 100%.
+// CH8 из SBUS: raw 200..1800 преобразуется в эквивалент 1000..2000 мкс.
+// 1000 = 0%, 1500 = 50%, 2000 = 100% максимального кода левого/правого DAC.
 constexpr uint16_t RADIO_SPEED_LIMIT_MIN_US = 1000;
 constexpr uint16_t RADIO_SPEED_LIMIT_MAX_US = 2000;
 
