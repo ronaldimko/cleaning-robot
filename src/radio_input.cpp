@@ -3,11 +3,17 @@
 #include "config.h"
 #include "pins.h"
 #include "driver/gpio.h"
+#include <HardwareSerial.h>
 
 namespace {
-constexpr uint8_t CAPTURE_CHANNEL_COUNT = 6;
+constexpr uint8_t CAPTURE_CHANNEL_COUNT = 5;
+constexpr uint32_t SBUS_INTERBYTE_TIMEOUT_US = 5000UL;
+constexpr uint16_t SBUS_CHANNEL_MIN = 200;
+constexpr uint16_t SBUS_CHANNEL_MAX = 1800;
 
-// Порядок: CH1, CH2, CH3, CH4, CH7, CH8.
+HardwareSerial sbusSerial(2);
+
+// Порядок PWM capture: CH1, CH2, CH3, CH4, CH7.
 struct CaptureState {
     volatile uint32_t riseTimeUs = 0;
     volatile uint32_t lastPulseTimeUs = 0;
@@ -28,7 +34,7 @@ uint8_t IRAM_ATTR channelPinForIsr(uint8_t channel) {
         case 2: return Pins::RADIO_CH3_BRUSH;
         case 3: return Pins::RADIO_CH4_ACTUATOR;
         case 4: return Pins::RADIO_CH7_SERVO;
-        default: return Pins::RADIO_CH8_SPEED_LIMIT;
+        default: return Pins::RADIO_CH7_SERVO;
     }
 }
 
@@ -37,8 +43,7 @@ const uint8_t channelPins[CAPTURE_CHANNEL_COUNT] = {
     Pins::RADIO_CH2_THROTTLE,
     Pins::RADIO_CH3_BRUSH,
     Pins::RADIO_CH4_ACTUATOR,
-    Pins::RADIO_CH7_SERVO,
-    Pins::RADIO_CH8_SPEED_LIMIT
+    Pins::RADIO_CH7_SERVO
 };
 
 // Обработчик CHANGE: фиксирует ширину импульса между фронтами HIGH и LOW.
@@ -71,7 +76,6 @@ void IRAM_ATTR onCh2Edge() { captureEdge(1); }
 void IRAM_ATTR onCh3Edge() { captureEdge(2); }
 void IRAM_ATTR onCh4Edge() { captureEdge(3); }
 void IRAM_ATTR onCh7Edge() { captureEdge(4); }
-void IRAM_ATTR onCh8Edge() { captureEdge(5); }
 
 void resetCaptures() {
     portENTER_CRITICAL(&captureMux);
@@ -135,13 +139,67 @@ void RadioInput::begin() {
                     onCh4Edge, CHANGE);
     attachInterrupt(digitalPinToInterrupt(Pins::RADIO_CH7_SERVO),
                     onCh7Edge, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(Pins::RADIO_CH8_SPEED_LIMIT),
-                    onCh8Edge, CHANGE);
+
+    // MC8RE-V2 предоставляет семь PWM-выходов и один SBUS-порт.
+    // SBUS у этого приёмника инвертирован: до GPIO39 обязателен аппаратный
+    // инвертор (NPN-транзистор по схеме руководства) с подтяжкой к 3,3 В.
+    sbusSerial.begin(100000, SERIAL_8E2, Pins::RADIO_SBUS_RX, -1);
+    sbusBufferLength_ = 0;
+    sbusLastByteTimeUs_ = 0;
+    sbusLastFrameTimeUs_ = 0;
+    sbusChannel8Raw_ = 0;
+    sbusHasFrame_ = false;
+    sbusFrameLost_ = true;
+    sbusFailsafe_ = true;
 
     begun_ = true;
 }
 
-RadioSnapshot RadioInput::read() const {
+void RadioInput::pollSbus() {
+    while (sbusSerial.available() > 0) {
+        const uint8_t value = static_cast<uint8_t>(sbusSerial.read());
+        const uint32_t nowUs = static_cast<uint32_t>(micros());
+
+        if (sbusBufferLength_ > 0 &&
+            nowUs - sbusLastByteTimeUs_ > SBUS_INTERBYTE_TIMEOUT_US) {
+            sbusBufferLength_ = 0;
+        }
+        sbusLastByteTimeUs_ = nowUs;
+
+        if (sbusBufferLength_ == 0) {
+            if (value != 0x0F) {
+                continue;
+            }
+            sbusBuffer_[0] = value;
+            sbusBufferLength_ = 1;
+            continue;
+        }
+
+        sbusBuffer_[sbusBufferLength_++] = value;
+        if (sbusBufferLength_ < SBUS_FRAME_LENGTH) {
+            continue;
+        }
+
+        SbusDecodedFrame decoded;
+        if (decodeSbusFrame(sbusBuffer_, decoded)) {
+            sbusChannel8Raw_ = decoded.channels[7];
+            sbusFrameLost_ = decoded.frameLost;
+            sbusFailsafe_ = decoded.failsafe;
+            sbusLastFrameTimeUs_ = nowUs;
+            sbusHasFrame_ = true;
+        }
+
+        sbusBufferLength_ = 0;
+    }
+}
+
+RadioSnapshot RadioInput::read() {
+    if (!begun_) {
+        return RadioSnapshot{};
+    }
+
+    pollSbus();
+
     uint16_t pulseWidths[CAPTURE_CHANNEL_COUNT];
     uint32_t lastPulseTimes[CAPTURE_CHANNEL_COUNT];
     bool hasPulses[CAPTURE_CHANNEL_COUNT];
@@ -170,11 +228,32 @@ RadioSnapshot RadioInput::read() const {
                                hasPulses[3], nowUs);
     snapshot.ch7 = makeReading(pulseWidths[4], lastPulseTimes[4],
                                hasPulses[4], nowUs);
-    snapshot.ch8 = makeReading(pulseWidths[5], lastPulseTimes[5],
-                               hasPulses[5], nowUs);
 
-    // Центр и диапазоны калибруются только по CH1–CH4.
-    // Для общего разрешения управления обязательны все шесть каналов.
+    // CH8 — восьмой аналоговый канал SBUS (индекс 7), а не отдельный PWM.
+    // Диапазон 200..1800 из руководства MC8RE-V2 переводим в 1000..2000 мкс,
+    // чтобы использовать существующий регулятор CH8 без MIN/CENTER/MAX-калибровки.
+    RadioChannelReading ch8;
+    if (sbusHasFrame_) {
+        const uint32_t ageUs = nowUs - sbusLastFrameTimeUs_;
+        ch8.ageMs = ageUs / 1000U;
+
+        const bool rawInRange =
+            sbusChannel8Raw_ >= SBUS_CHANNEL_MIN &&
+            sbusChannel8Raw_ <= SBUS_CHANNEL_MAX;
+        if (rawInRange) {
+            const uint32_t rawOffset = sbusChannel8Raw_ - SBUS_CHANNEL_MIN;
+            const uint32_t rawSpan = SBUS_CHANNEL_MAX - SBUS_CHANNEL_MIN;
+            ch8.pulseUs = static_cast<uint16_t>(
+                1000U + (rawOffset * 1000U + rawSpan / 2U) / rawSpan);
+        }
+
+        const bool fresh =
+            ageUs <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL;
+        ch8.valid = fresh && rawInRange && !sbusFrameLost_ && !sbusFailsafe_;
+    }
+    snapshot.ch8 = ch8;
+
+    // Общее разрешение требует PWM CH1–CH4/CH7 и свежий SBUS CH8 без lost/failsafe.
     snapshot.allChannelsValid =
         snapshot.calibrationInputsValid() &&
         snapshot.ch7.valid && snapshot.ch8.valid;
