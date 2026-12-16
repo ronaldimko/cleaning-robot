@@ -768,15 +768,25 @@ void zeroAllDacsAtStartup() {
 }
 
 void printDacStatus() {
-    terminal.println("MCP4725 status:");
+    terminal.println("MCP4725 status (I2C ACK only; safe-zero readiness is tracked separately):");
+    const bool leftAck = leftTrackDac.probe();
+    const bool rightAck = rightTrackDac.probe();
+    const bool brushAck = brushDac.probe();
+
     terminal.print("  LEFT  I2C0 GPIO21/22 addr=0x60: ");
-    terminal.println(leftTrackDac.probe() ? "ACK" : "NO ACK");
+    terminal.println(leftAck ? "ACK" : "NO ACK");
     terminal.print("  RIGHT I2C0 GPIO21/22 addr=0x61: ");
-    terminal.println(rightTrackDac.probe() ? "ACK" : "NO ACK");
+    terminal.println(rightAck ? "ACK" : "NO ACK");
     terminal.print("  BRUSH I2C1 GPIO18/19 addr=0x61: ");
-    terminal.println(brushDac.probe() ? "ACK" : "NO ACK");
-    dacDevicesReady = leftTrackDac.isReady() && rightTrackDac.isReady() &&
-                      brushDac.isReady();
+    terminal.println(brushAck ? "ACK" : "NO ACK");
+
+    // Повторный ACK при probe() не подтверждает запись нулевого DAC-кода.
+    // Команда диагностики не должна снимать блокировку после ошибки записи.
+    if (!leftAck || !rightAck || !brushAck) {
+        dacDevicesReady = false;
+    }
+    terminal.print("  CONTROL READY (all DAC zero confirmed): ");
+    terminal.println(dacDevicesReady ? "YES" : "NO — use 'dac auto' to reinitialize and zero all DACs");
 }
 
 bool writeNamedDac(const char* name, uint16_t code) {
