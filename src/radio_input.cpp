@@ -265,7 +265,7 @@ RadioSnapshot RadioInput::read() {
     }
     snapshot.ch8 = ch8;
 
-    // CH7 используется только для веб-диагностики; CH8 ограничивает выходы MCP4725.
+    // CH7 передаётся на ServoOutput и веб-диагностику; CH8 ограничивает выходы MCP4725.
     snapshot.allChannelsValid = snapshot.calibrationInputsValid();
 
     return snapshot;

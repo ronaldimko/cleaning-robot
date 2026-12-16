@@ -17,6 +17,7 @@
 #include "relay_control.h"
 #include "relay_mapping.h"
 #include "mcp4725_dac.h"
+#include "servo_output.h"
 #include "web_server.h"
 #include "terminal_output.h"
 
@@ -28,6 +29,7 @@ TerminalOutputDisabled terminal;
 
 namespace {
 RadioInput radioInput;
+ServoOutput servoOutput;
 TwoWire secondaryI2c(1);
 bool primaryI2cInitialized = false;
 bool secondaryI2cInitialized = false;
@@ -1220,6 +1222,7 @@ void setup() {
     delay(150);
     beginBts7960Pwm();
     radioInput.begin();
+    servoOutput.begin();
 
     // SSR4 уже включено по стартовому таймеру; инициализируем I2C и DAC.
     zeroAllDacsAtStartup();
@@ -1581,6 +1584,9 @@ void loop() {
     // 1. Обслужить команды пользователя и получить свежие PWM-импульсы.
     pollSerialCommands();
     const RadioSnapshot snapshot = radioInput.read();
+    // CH7 PWM на GPIO36 управляет сервоприводом независимо от ARM гусениц.
+    // При потере/некорректном импульсе ServoOutput возвращает его в центр.
+    servoOutput.update(snapshot.ch7, true);
     radioCalibration.updateRangeCapture(snapshot);
 
     // 2. Перевести логические CH1/CH2 в команды [-1; +1].
@@ -1713,7 +1719,7 @@ void loop() {
                 ? calibratedChannels[i].value : 0.0f;
         }
 
-        // CH7 — только мониторинг PWM, без влияния на выходы.
+        // CH7 управляет сервоприводом; здесь публикуем входную телеметрию.
         const uint16_t servoInputPulse = static_cast<uint16_t>(
             constrain(snapshot.ch7.pulseUs,
                       Config::RADIO_SPEED_LIMIT_MIN_US,
