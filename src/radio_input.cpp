@@ -238,14 +238,7 @@ RadioSnapshot RadioInput::read() {
         ch8.ageMs = ageUs / 1000U;
 
         const bool rawInRange =
-            sbusChannel8Raw_ >= SBUS_CHANNEL_MIN &&
-            sbusChannel8Raw_ <= SBUS_CHANNEL_MAX;
-        if (rawInRange) {
-            const uint32_t rawOffset = sbusChannel8Raw_ - SBUS_CHANNEL_MIN;
-            const uint32_t rawSpan = SBUS_CHANNEL_MAX - SBUS_CHANNEL_MIN;
-            ch8.pulseUs = static_cast<uint16_t>(
-                1000U + (rawOffset * 1000U + rawSpan / 2U) / rawSpan);
-        }
+            sbusChannelToPulseUs(sbusChannel8Raw_, ch8.pulseUs);
 
         const bool fresh =
             ageUs <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL;
