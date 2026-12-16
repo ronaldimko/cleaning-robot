@@ -48,29 +48,17 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
     }
 
     if (!inputsValid) {
-        // При первом включении ждём появления PWM, но после ARM потеря
-        // любого канала немедленно снимает разрешение.
-        state_ = startupPending_
-                     ? RadioSafetyState::WAIT_FOR_VALID_INPUTS
-                     : RadioSafetyState::SIGNAL_LOST;
+        // Потеря входов после разрешения немедленно снимает ARM.
+        // До первого разрешения остаёмся в ожидании достоверных сигналов.
+        state_ = state_ == RadioSafetyState::ARMED
+                     ? RadioSafetyState::SIGNAL_LOST
+                     : RadioSafetyState::WAIT_FOR_VALID_INPUTS;
         neutralTimerActive_ = false;
         result.state = state_;
         return result;
     }
 
     result.neutral = allNeutral(ch1, ch2, ch3, ch4);
-
-    // Ускоренный первый запуск: после загрузки сохранённой калибровки
-    // и появления валидных PWM всех каналов разрешаем управление сразу.
-    // Перед включением пульта/контроллера органы управления должны быть в нейтрали.
-    // После потери сигнала и программного reset нейтральная выдержка обязательна.
-    if (startupPending_) {
-        startupPending_ = false;
-        state_ = RadioSafetyState::ARMED;
-        result.state = state_;
-        result.armed = true;
-        return result;
-    }
 
     // После ARM обычное движение органов управления разрешено.
     // Только потеря валидного сигнала выше переводит систему в SIGNAL_LOST.
@@ -105,8 +93,7 @@ RadioSafetyStatus RadioSafetySupervisor::update(float ch1, float ch2,
 }
 
 void RadioSafetySupervisor::reset() {
-    // Reset переводит supervisor в режим повторного ARM с обязательной нейтралью.
-    startupPending_ = false;
+    // После reset, как и при первом старте, требуется устойчивая нейтраль.
     state_ = RadioSafetyState::WAIT_FOR_VALID_INPUTS;
     neutralSinceMs_ = 0;
     neutralTimerActive_ = false;
