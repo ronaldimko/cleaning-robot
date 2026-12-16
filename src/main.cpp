@@ -471,13 +471,11 @@ bool captureNeutralCenters(char* errorMessage, size_t errorMessageSize) {
     };
 
     // Перед измерением снимаем ARM и записываем ноль во все три DAC.
+    // При ошибке измерения старый профиль не уничтожается: постоянная
+    // блокировка и новая калибровка начинаются только после успешного замера.
     if (!disarmForCalibrationChange()) {
         return fail("Измерение не начато: DAC не подтвердили ноль. Проверьте I2C и питание MCP4725.");
     }
-    if (!markCalibrationChangesPending()) {
-        return fail("Измерение не начато: не удалось записать блокировку калибровки в NVS.");
-    }
-    radioCalibration.invalidate();
 
     constexpr uint32_t SAMPLE_INTERVAL_MS = 20;
     uint32_t sums[4] = {0, 0, 0, 0};
@@ -550,12 +548,17 @@ bool captureNeutralCenters(char* errorMessage, size_t errorMessageSize) {
         centers[i] = static_cast<uint16_t>((sums[i] + samples / 2U) / samples);
     }
 
-    if (!radioCalibration.setCenters(centers)) {
-        return fail("Измеренные значения CH1–CH4 вне допустимого диапазона PWM 800–2200 мкс.");
+    // Только теперь, когда все четыре центра измерены и проверены,
+    // фиксируем начало новой калибровки в NVS. До этого старый профиль сохранён.
+    if (!markCalibrationChangesPending()) {
+        return fail("Центр измерен, но не удалось записать блокировку калибровки в NVS. Старый профиль не изменён.");
     }
 
-    if (!disarmForCalibrationChange()) {
-        return fail("Центр измерен, но DAC не подтвердили повторную запись нуля. Проверьте I2C/MCP4725.");
+    if (!radioCalibration.setCenters(centers)) {
+        // В случае неожиданного отказа setCenters не оставляем новую блокировку,
+        // если NVS позволяет вернуть прежнее состояние.
+        clearCalibrationChangesPending();
+        return fail("Измеренные значения CH1–CH4 не удалось принять. Проверьте диапазон PWM.");
     }
 
     terminal.println("Центр записан для CH1–CH4; CH7 и CH8 не калибруются.");
