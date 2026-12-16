@@ -66,6 +66,19 @@ void test_reject_invalid_sbus_header_and_footer() {
     TEST_ASSERT_FALSE(decodeSbusFrame(raw, decoded));
 }
 
+void test_convert_sbus_channel_8_to_speed_limit_scale() {
+    uint16_t pulseUs = 0;
+    TEST_ASSERT_TRUE(sbusChannelToPulseUs(200, pulseUs));
+    TEST_ASSERT_EQUAL_UINT16(1000, pulseUs);
+    TEST_ASSERT_TRUE(sbusChannelToPulseUs(1000, pulseUs));
+    TEST_ASSERT_EQUAL_UINT16(1500, pulseUs);
+    TEST_ASSERT_TRUE(sbusChannelToPulseUs(1800, pulseUs));
+    TEST_ASSERT_EQUAL_UINT16(2000, pulseUs);
+    TEST_ASSERT_FALSE(sbusChannelToPulseUs(199, pulseUs));
+    TEST_ASSERT_EQUAL_UINT16(0, pulseUs);
+    TEST_ASSERT_FALSE(sbusChannelToPulseUs(1801, pulseUs));
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -74,5 +87,6 @@ int main(int, char**) {
     RUN_TEST(test_decode_sbus_channel_8_without_affecting_adjacent_channels);
     RUN_TEST(test_decode_sbus_frame_lost_and_failsafe_flags);
     RUN_TEST(test_reject_invalid_sbus_header_and_footer);
+    RUN_TEST(test_convert_sbus_channel_8_to_speed_limit_scale);
     return UNITY_END();
 }
