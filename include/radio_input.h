@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdint.h>
+#include "sbus_protocol.h"
 
 struct RadioChannelReading {
     uint16_t pulseUs = 0;
@@ -16,24 +17,33 @@ struct RadioSnapshot {
     RadioChannelReading ch7;
     RadioChannelReading ch8;
     // MIN/CENTER/MAX калибруются только для CH1–CH4.
-    // CH7 и CH8 только измеряются; калибровка им не нужна.
+    // CH7 считывается как PWM, CH8 декодируется из SBUS; они не калибруются.
     bool calibrationInputsValid() const {
         return ch1.valid && ch2.valid && ch3.valid && ch4.valid;
     }
 
-    // Общее разрешение управления по-прежнему требует все шесть каналов.
+    // Общее разрешение требует CH1–CH4, CH7 PWM и CH8 из свежего SBUS без lost/failsafe.
     bool allChannelsValid = false;
 };
 
 class RadioInput {
 public:
-    // Инициализирует входы CH1-CH4, CH7 и CH8 и прерывания CHANGE.
+    // Инициализирует PWM-входы CH1-CH4/CH7 и UART2 для SBUS CH8.
     void begin();
 
-    // valid означает только свежий корректный PWM-импульс,
-    // но НЕ подтверждает наличие радиосвязи (RF link).
-    RadioSnapshot read() const;
+    // Обновляет PWM-каналы и последний декодированный SBUS-кадр.
+    RadioSnapshot read();
 
 private:
     bool begun_ = false;
+    uint8_t sbusBuffer_[SBUS_FRAME_LENGTH] = {0};
+    uint8_t sbusBufferLength_ = 0;
+    uint32_t sbusLastByteTimeUs_ = 0;
+    uint32_t sbusLastFrameTimeUs_ = 0;
+    uint16_t sbusChannel8Raw_ = 0;
+    bool sbusHasFrame_ = false;
+    bool sbusFrameLost_ = true;
+    bool sbusFailsafe_ = true;
+
+    void pollSbus();
 };
