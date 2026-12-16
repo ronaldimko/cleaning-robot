@@ -22,7 +22,7 @@ struct RadioSnapshot {
         return ch1.valid && ch2.valid && ch3.valid && ch4.valid;
     }
 
-    // CH7 диагностический; CH8 задаёт ограничение DAC и должен быть валиден для выхода.
+    // CH7 диагностический; CH8 задаёт ограничение тяговых DAC, при потере действует минимум.
     bool allChannelsValid = false;
 };
 

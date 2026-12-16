@@ -641,11 +641,7 @@ float speedLimitScaleFromRadio(const RadioChannelReading& channel) {
 }
 
 uint16_t dacMaxCodeFromRadio(const RadioChannelReading& channel) {
-    if (!channel.valid) {
-        return 0;
-    }
-
-    const float knob = speedLimitScaleFromRadio(channel);
+    const float knob = channel.valid ? speedLimitScaleFromRadio(channel) : 0.0f;
     // MCP4725 VOUT is proportional to VDD; this assumes the configured VDD.
     const float maxVoltage = Config::TRACK_DAC_MAX_VOLTAGE_MIN + knob *
         (Config::TRACK_DAC_MAX_VOLTAGE_MAX - Config::TRACK_DAC_MAX_VOLTAGE_MIN);
@@ -709,8 +705,8 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
     }
     lastDacUpdateMs = nowMs;
 
-    // CH8 задаёт верхний предел только тяговых DAC.
-    // При недействительном SBUS тяговые DAC получают нулевой код.
+    // CH8 задаёт верхний предел только тяговых DAC. Если SBUS недоступен,
+    // используется минимальная уставка 2,5 В, а управление не блокируется.
     const uint16_t maxCode = dacMaxCodeFromRadio(ch8);
     const uint16_t leftCode = trackSpeedToDacCode(drive.left, maxCode);
     const uint16_t rightCode = trackSpeedToDacCode(drive.right, maxCode);
@@ -1663,10 +1659,9 @@ void loop() {
     const bool relayPermit = relayControlPermit(
         globalPermit, dacOutputsHealthy, Config::BENCH_TEST_MODE);
 
-    // При потере SBUS CH8 тяговые DAC равны нулю; SSR гусениц не переключаем.
-    // Управление реверсом щётки остаётся независимым от CH8.
-    const float relayLeftSpeed = snapshot.ch8.valid ? drive.left : 0.0f;
-    const float relayRightSpeed = snapshot.ch8.valid ? drive.right : 0.0f;
+    // CH8 ограничивает величину задания, но не блокирует команды реверса.
+    const float relayLeftSpeed = drive.left;
+    const float relayRightSpeed = drive.right;
 
     const RelayRequests relayRequests = mapRelayRequests(
         relayLeftSpeed, relayRightSpeed,
