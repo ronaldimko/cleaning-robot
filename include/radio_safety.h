@@ -29,7 +29,7 @@ public:
                                    uint32_t neutralHoldMs = 250);
 
     RadioSafetyStatus update(float ch1, float ch2, float ch3, float ch4,
-                             bool allPwmChannelsValid,
+                             bool allRequiredInputsValid,
                              bool calibrationReady,
                              uint32_t nowMs);
 
