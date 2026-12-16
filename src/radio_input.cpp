@@ -8,6 +8,7 @@
 namespace {
 constexpr uint8_t CAPTURE_CHANNEL_COUNT = 5;
 constexpr uint32_t SBUS_INTERBYTE_TIMEOUT_US = 5000UL;
+constexpr uint32_t SBUS_POLARITY_RETRY_INTERVAL_US = 500000UL;
 constexpr uint16_t SBUS_CHANNEL_MIN = 200;
 constexpr uint16_t SBUS_CHANNEL_MAX = 1800;
 
@@ -141,9 +142,12 @@ void RadioInput::begin() {
                     onCh7Edge, CHANGE);
 
     // MC8RE-V2 предоставляет семь PWM-выходов и один SBUS-порт.
-    // SBUS у этого приёмника инвертирован: до GPIO39 обязателен аппаратный
-    // инвертор (NPN-транзистор по схеме руководства) с подтяжкой к 3,3 В.
+    // Перебираем обе полярности встроенным инвертором UART RX: это принимает
+    // как прямой инвертированный SBUS, так и сигнал после внешнего инвертора.
     sbusSerial.begin(100000, SERIAL_8E2, Pins::RADIO_SBUS_RX, -1);
+    sbusRxInverted_ = true;
+    sbusSerial.setRxInvert(sbusRxInverted_);
+    sbusLastPolarityChangeUs_ = static_cast<uint32_t>(micros());
     sbusBufferLength_ = 0;
     sbusLastByteTimeUs_ = 0;
     sbusLastFrameTimeUs_ = 0;
@@ -156,6 +160,21 @@ void RadioInput::begin() {
 }
 
 void RadioInput::pollSbus() {
+    const uint32_t pollStartUs = static_cast<uint32_t>(micros());
+    const bool frameTimedOut = !sbusHasFrame_ ||
+        pollStartUs - sbusLastFrameTimeUs_ > SBUS_POLARITY_RETRY_INTERVAL_US;
+    if (frameTimedOut &&
+        pollStartUs - sbusLastPolarityChangeUs_ > SBUS_POLARITY_RETRY_INTERVAL_US) {
+        sbusRxInverted_ = !sbusRxInverted_;
+        sbusSerial.setRxInvert(sbusRxInverted_);
+        sbusBufferLength_ = 0;
+        sbusLastByteTimeUs_ = 0;
+        while (sbusSerial.available() > 0) {
+            sbusSerial.read();
+        }
+        sbusLastPolarityChangeUs_ = pollStartUs;
+    }
+
     while (sbusSerial.available() > 0) {
         const uint8_t value = static_cast<uint8_t>(sbusSerial.read());
         const uint32_t nowUs = static_cast<uint32_t>(micros());

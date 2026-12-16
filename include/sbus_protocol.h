@@ -16,7 +16,7 @@ struct SbusDecodedFrame {
 };
 
 // Decode one already-framed logical SBUS packet.
-// Electrical inversion must be handled in hardware before UART RX.
+// UART RX polarity is handled by ESP32 UART hardware before frame decoding.
 // Convert the receiver-manual SBUS range 200..1800 to the
 // existing CH8 equivalent-pulse scale 1000..2000 us. No endpoint calibration.
 inline bool sbusChannelToPulseUs(uint16_t raw, uint16_t& pulseUs) {

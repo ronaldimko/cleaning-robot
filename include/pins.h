@@ -14,7 +14,7 @@ constexpr uint8_t RADIO_CH4_ACTUATOR = 33;
 // Дополнительные каналы MC8RE-V2: CH7 доступен как PWM, CH8 — только через SBUS.
 
 constexpr uint8_t RADIO_CH7_SERVO = 36;       // GPIO36, только вход.
-constexpr uint8_t RADIO_SBUS_RX = 39;   // UART2 RX после аппаратного инвертора SBUS.
+constexpr uint8_t RADIO_SBUS_RX = 39;   // GPIO39/VN: UART2 RX для SBUS.
 
 // Дополнительные исполнительные выходы.
 constexpr uint8_t MCP_POWER_RELAY = 23; // SSR4: питание трёх MCP4725, активный LOW.

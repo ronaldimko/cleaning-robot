@@ -40,8 +40,10 @@ private:
     uint8_t sbusBufferLength_ = 0;
     uint32_t sbusLastByteTimeUs_ = 0;
     uint32_t sbusLastFrameTimeUs_ = 0;
+    uint32_t sbusLastPolarityChangeUs_ = 0;
     uint16_t sbusChannel8Raw_ = 0;
     bool sbusHasFrame_ = false;
+    bool sbusRxInverted_ = true;
     bool sbusFrameLost_ = true;
     bool sbusFailsafe_ = true;
 
