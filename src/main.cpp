@@ -685,14 +685,17 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
                            bool brushPermitted,
                            bool sbusLinkValid,
                            uint32_t nowMs) {
-    // Даже ручной тест DAC не должен удерживать щётку при потере SBUS.
-    if (!sbusLinkValid && manualDacOverride && dacDevicesReady) {
-        if (!brushDac.writeRaw(0)) {
+    // Потеря SBUS отменяет ручной режим и сбрасывает все три DAC.
+    if (!sbusLinkValid && manualDacOverride) {
+        manualDacOverride = false;
+        radioDacWasEnabled = false;
+        if (dacDevicesReady && !writeAllDacsZero()) {
             dacDevicesReady = false;
-            terminal.println("ОШИБКА: не удалось обнулить DAC щётки при потере SBUS.");
+            outputFaultLock = true;
+            writePersistentOutputFaultLock(true);
+            terminal.println("ОШИБКА: не удалось обнулить все DAC при потере SBUS; выходы заблокированы.");
             return false;
         }
-        lastBrushDacCode = 0;
     }
 
     // Ручные команды dac ... удерживают выбранные тестовые уровни,
@@ -707,7 +710,9 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
         if (radioDacWasEnabled) {
             if (!writeAllDacsZero()) {
                 dacDevicesReady = false;
-                terminal.println("ОШИБКА: не удалось сбросить DAC при снятии разрешения.");
+                outputFaultLock = true;
+                writePersistentOutputFaultLock(true);
+                terminal.println("ОШИБКА: не удалось сбросить DAC при снятии разрешения; выходы заблокированы.");
             }
             radioDacWasEnabled = false;
         }
@@ -735,10 +740,15 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
 
     if (!leftOk || !rightOk || !brushOk) {
         // При ошибке любой шины исключаем неполное/несогласованное управление.
-        writeAllDacsZero();
+        const bool allZeroed = writeAllDacsZero();
         dacDevicesReady = false;
         radioDacWasEnabled = false;
+        outputFaultLock = true;
+        writePersistentOutputFaultLock(true);
         terminal.println("ОШИБКА записи DAC: все аналоговые задания сброшены; проверьте I2C.");
+        if (!allZeroed) {
+            terminal.println("ОШИБКА: нулевые значения не подтверждены; проверьте силовой E-stop.");
+        }
         return false;
     }
 
@@ -965,6 +975,10 @@ void handleCommand(const char* rawCommand) {
                 manualDacOverride = false;
                 radioDacWasEnabled = false;
                 radioSafety.reset();
+                if (outputFaultLock) {
+                    outputFaultRecoveryPending = true;
+                    outputFaultNeutralSinceMs = 0;
+                }
                 terminal.println("Автоматический режим DAC включён. Повторное разрешение только после нейтрали 250 мс.");
             } else {
                 manualDacOverride = true;
