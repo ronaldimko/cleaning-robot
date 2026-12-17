@@ -1601,14 +1601,12 @@ void loop() {
     const bool allCalibratedInputsValid =
         snapshot.allChannelsValid &&
         steering.valid && throttle.valid && brushInput.valid && actuatorInput.valid;
-    const bool receiverInputsValid =
-        allCalibratedInputsValid && snapshot.receiverLinkValid;
 
     // 3. Общее разрешение: валидны все каналы и все органы управления
     // удерживаются в нейтрали заданное время после включения/потери сигнала.
     const RadioSafetyStatus safetyStatus = radioSafety.update(
         steering.value, throttle.value, brushInput.value, actuatorInput.value,
-        receiverInputsValid, radioCalibration.isReady(), nowMs);
+        allCalibratedInputsValid, radioCalibration.isReady(), nowMs);
 
     if (outputFaultRecoveryPending) {
         if (dacDevicesReady && allCalibratedInputsValid && safetyStatus.neutral) {
@@ -1630,7 +1628,7 @@ void loop() {
     }
 
     const bool globalPermit =
-        safetyStatus.armed && snapshot.receiverLinkValid && !calibrationChangesPending &&
+        safetyStatus.armed && !calibrationChangesPending &&
         !manualDacOverride && !outputFaultLock;
 
     // 4. Рассчитать команды гусениц, щётки и актуатора. Физические DAC

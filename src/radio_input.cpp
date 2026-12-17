@@ -262,9 +262,6 @@ RadioSnapshot RadioInput::read() {
         ch8.valid = fresh && rawInRange && !sbusFailsafe_;
     }
     snapshot.ch8 = ch8;
-    snapshot.receiverLinkValid = sbusHasFrame_ &&
-        nowUs - sbusLastFrameTimeUs_ <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL &&
-        !sbusFailsafe_;
 
     // CH7 передаётся на ServoOutput и веб-диагностику; CH8 ограничивает выходы MCP4725.
     snapshot.allChannelsValid = snapshot.calibrationInputsValid();
