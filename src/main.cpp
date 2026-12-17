@@ -1651,7 +1651,7 @@ void loop() {
 
     const bool globalPermit =
         safetyStatus.armed && !calibrationChangesPending &&
-        !manualDacOverride && !outputFaultLock;
+        !manualDacOverride && !outputFaultLock && dacDevicesReady;
 
     // 4. Рассчитать команды гусениц, щётки и актуатора. Физические DAC
     // управляются от радио только при валидных входах и разрешении безопасности.
