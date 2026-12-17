@@ -1619,15 +1619,15 @@ void loop() {
     const bool allCalibratedInputsValid =
         snapshot.allChannelsValid &&
         steering.valid && throttle.valid && brushInput.valid && actuatorInput.valid;
-    // Явный SBUS failsafe сообщает о потере радиосвязи даже если приёмник
-    // продолжает выдавать правдоподобные PWM-импульсы на CH1–CH4.
-    const bool radioFailsafeClear = !snapshot.sbusFailsafe;
+    // PWM приёмника может оставаться правдоподобным после потери RF-связи.
+    // Требуем свежий SBUS CH8 без failsafe, чтобы fail-safe PWM CH3 не включил щётку.
+    const bool sbusLinkValid = snapshot.ch8.valid && !snapshot.sbusFailsafe;
 
     // 3. Общее разрешение: валидны все каналы и все органы управления
     // удерживаются в нейтрали заданное время после включения/потери сигнала.
     const RadioSafetyStatus safetyStatus = radioSafety.update(
         steering.value, throttle.value, brushInput.value, actuatorInput.value,
-        allCalibratedInputsValid && radioFailsafeClear,
+        allCalibratedInputsValid && sbusLinkValid,
         radioCalibration.isReady(), nowMs);
 
     if (outputFaultRecoveryPending) {
@@ -1660,7 +1660,7 @@ void loop() {
         allCalibratedInputsValid && globalPermit);
     const BrushCommand brush = brushController.update(
         brushInput.value, nowMs,
-        allCalibratedInputsValid && globalPermit && !snapshot.sbusFailsafe);
+        allCalibratedInputsValid && globalPermit && sbusLinkValid);
 
     // CH4 напрямую задаёт направление и относительную скорость актуатора.
     // Крайние положения должны аппаратно ограничиваться встроенными концевиками актуатора.
@@ -1669,7 +1669,7 @@ void loop() {
         allCalibratedInputsValid,
         Config::ACTUATOR_LIMITS_CONFIGURED,
         false, false,
-        globalPermit && radioFailsafeClear &&
+        globalPermit && sbusLinkValid &&
             (nowMs - systemStartupMs >= Config::ACTUATOR_STARTUP_DELAY_MS));
 
     updateBts7960Outputs(actuator, globalPermit, allCalibratedInputsValid, nowMs);
