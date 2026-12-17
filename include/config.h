@@ -24,13 +24,14 @@ constexpr uint32_t MCP_POWER_SETTLE_DELAY_MS = 100;
 
 constexpr bool MCP_POWER_RELAY_ACTIVE_LOW = true;
 
-// Сервопривод: стандартный PWM 50 Гц, диапазон импульса 1000–2000 мкс.
+// Серво: вход CH7 1000–2000 мкс растягивается до выходного диапазона ~150°.
+// Проверить механику и допустимый диапазон PWM конкретного сервопривода.
 constexpr uint32_t SERVO_PWM_FREQUENCY_HZ = 50;
 constexpr uint8_t SERVO_PWM_RESOLUTION_BITS = 16;
 constexpr uint8_t SERVO_LEDC_CHANNEL = 4; // CH4/CH5 LEDC свободен; BTS7960 занимает CH6/CH7.
-constexpr uint16_t SERVO_MIN_PULSE_US = 1000;
+constexpr uint16_t SERVO_MIN_PULSE_US = 667;
 constexpr uint16_t SERVO_NEUTRAL_PULSE_US = 1500;
-constexpr uint16_t SERVO_MAX_PULSE_US = 2000;
+constexpr uint16_t SERVO_MAX_PULSE_US = 2333;
 
 // CH8 из SBUS: raw 200..1800 преобразуется в эквивалент 1000..2000 мкс.
 // Регулятор задаёт предел MCP4725: 1000 = 2,5 В, 2000 = 5 В (при VDD=5 В).
