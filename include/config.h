@@ -92,6 +92,8 @@ constexpr float BRUSH_ACTIVATION_THRESHOLD = 0.01f;
 // Предварительные значения для стендовой отладки, не параметры силовой части.
 constexpr float ACTUATOR_SLEW_PER_SECOND = 4.0f;
 constexpr uint32_t ACTUATOR_DIRECTION_DEADTIME_MS = 150;
+// CH4 остаётся заблокированным первые 2 секунды после запуска ESP32.
+constexpr uint32_t ACTUATOR_STARTUP_DELAY_MS = 2000;
 constexpr float ACTUATOR_ACTIVATION_THRESHOLD = 0.01f;
 // Штатное управление CH4 через BTS7960 включено.
 // Ожидается, что встроенные концевики актуатора исправны и аппаратно отключают

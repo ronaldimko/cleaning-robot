@@ -74,6 +74,7 @@ bool outputFaultLock = false;
 bool outputFaultRecoveryPending = false;
 uint32_t outputFaultNeutralSinceMs = 0;
 bool webServiceEnabled = false;
+uint32_t systemStartupMs = 0;
 
 // Реле канала 4 удерживает питание всех MCP4725 выключенным при старте.
 // SSR4 перенесено на обычный GPIO23 (не загрузочный strapping pin).
@@ -1211,7 +1212,8 @@ void pollSerialCommands() {
 } // namespace
 
 void setup() {
-    const uint32_t setupStartedAtMs = millis();
+    systemStartupMs = millis();
+    const uint32_t setupStartedAtMs = systemStartupMs;
 
     // Полностью отключаем сообщения ESP-IDF; текстовый вывод приложения
     // дополнительно подавляется через TerminalOutputDisabled.
@@ -1295,7 +1297,7 @@ void setup() {
     terminal.println(Config::ACTUATOR_OUTPUTS_ENABLED && Config::ACTUATOR_LIMITS_CONFIGURED
                        ? "BTS7960 CH4 radio control ENABLED: full proportional PWM range."
                        : "BTS7960 actuator output DISABLED by configuration.");
-    terminal.println("Старт: ARM после валидных PWM CH1-CH4 и нейтрали 250 мс. CH8 задаёт предел тяговых DAC 2,5-5 В.");
+    terminal.println("Старт: ARM после валидных PWM CH1-CH4, отсутствия SBUS failsafe и нейтрали 250 мс. CH4 актуатора дополнительно заблокирован первые 2 с.");
     terminal.println("После потери сигнала/изменения калибровки повторный ARM только после нейтрали 250 мс.");
     terminal.println("SSR polarity: ACTIVE LOW (bench assumption); idle=HIGH, active=LOW.");
     terminal.println("Перед движением стиков проверьте, что при старте все SSR не активны.");
@@ -1617,12 +1619,16 @@ void loop() {
     const bool allCalibratedInputsValid =
         snapshot.allChannelsValid &&
         steering.valid && throttle.valid && brushInput.valid && actuatorInput.valid;
+    // Явный SBUS failsafe сообщает о потере радиосвязи даже если приёмник
+    // продолжает выдавать правдоподобные PWM-импульсы на CH1–CH4.
+    const bool radioFailsafeClear = !snapshot.sbusFailsafe;
 
     // 3. Общее разрешение: валидны все каналы и все органы управления
     // удерживаются в нейтрали заданное время после включения/потери сигнала.
     const RadioSafetyStatus safetyStatus = radioSafety.update(
         steering.value, throttle.value, brushInput.value, actuatorInput.value,
-        allCalibratedInputsValid, radioCalibration.isReady(), nowMs);
+        allCalibratedInputsValid && radioFailsafeClear,
+        radioCalibration.isReady(), nowMs);
 
     if (outputFaultRecoveryPending) {
         if (dacDevicesReady && allCalibratedInputsValid && safetyStatus.neutral) {
@@ -1663,7 +1669,8 @@ void loop() {
         allCalibratedInputsValid,
         Config::ACTUATOR_LIMITS_CONFIGURED,
         false, false,
-        globalPermit);
+        globalPermit && radioFailsafeClear &&
+            (nowMs - systemStartupMs >= Config::ACTUATOR_STARTUP_DELAY_MS));
 
     updateBts7960Outputs(actuator, globalPermit, allCalibratedInputsValid, nowMs);
 

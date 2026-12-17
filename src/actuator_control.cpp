@@ -40,8 +40,7 @@ float ActuatorController::approach(float current, float target,
     return target;
 }
 
-// Формирует PWM только для одного плеча. direction сохраняется отдельно,
-// чтобы SSR4 мог выбрать направление до появления ненулевого PWM.
+// Формирует PWM только для одного плеча BTS7960.
 ActuatorCommand ActuatorController::makeCommand(bool valid,
                                                 float requested) const {
     const float boundedSpeed = currentSpeed_ < 0.0f ? 0.0f
@@ -161,7 +160,7 @@ ActuatorCommand ActuatorController::update(float channelValue,
         }
 
         // Выбрать новое направление с нулевой скоростью.
-        // SSR4 сможет переключиться до роста PWM на следующем цикле.
+        // Новое плечо BTS7960 будет выбрано до роста PWM на следующем цикле.
         activeDirection_ = pendingDirection_;
         pendingDirection_ = 0;
         state_ = ActuatorState::STOPPED;
