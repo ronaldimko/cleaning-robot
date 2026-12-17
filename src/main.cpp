@@ -681,7 +681,19 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
                            const BrushCommand& brush,
                            const RadioChannelReading& ch8,
                            bool permitted,
+                           bool brushPermitted,
+                           bool sbusFailsafe,
                            uint32_t nowMs) {
+    // SBUS failsafe must also stop the brush if a diagnostic DAC override is active.
+    if (sbusFailsafe && manualDacOverride && dacDevicesReady) {
+        if (!brushDac.writeRaw(0)) {
+            dacDevicesReady = false;
+            terminal.println("ОШИБКА: не удалось остановить DAC щётки при SBUS failsafe.");
+            return false;
+        }
+        lastBrushDacCode = 0;
+    }
+
     // Ручные команды dac ... удерживают выбранные тестовые уровни,
     // пока оператор явно не отправит "dac auto".
     if (manualDacOverride) {
@@ -712,7 +724,9 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
     const uint16_t maxCode = dacMaxCodeFromRadio(ch8);
     const uint16_t leftCode = trackSpeedToDacCode(drive.left, maxCode);
     const uint16_t rightCode = trackSpeedToDacCode(drive.right, maxCode);
-    const uint16_t brushCode = speedToDacCode(brush.speed);
+    const uint16_t brushCode = brushPermitted
+        ? speedToDacCode(brush.speed)
+        : 0;
 
     const bool leftOk = leftTrackDac.writeRaw(leftCode);
     const bool rightOk = rightTrackDac.writeRaw(rightCode);
@@ -1321,6 +1335,8 @@ void printDiagnostics(const RadioSnapshot& snapshot,
 
     terminal.print(" | CH1-CH4 valid: ");
     terminal.print(snapshot.allChannelsValid ? "YES" : "NO");
+    terminal.print(" | SBUS_FAILSAFE=");
+    terminal.print(snapshot.sbusFailsafe ? "YES" : "NO");
     terminal.print(" | SAFETY=");
 
     switch (safety.state) {
@@ -1638,7 +1654,7 @@ void loop() {
         allCalibratedInputsValid && globalPermit);
     const BrushCommand brush = brushController.update(
         brushInput.value, nowMs,
-        allCalibratedInputsValid && globalPermit);
+        allCalibratedInputsValid && globalPermit && !snapshot.sbusFailsafe);
 
     // CH4 напрямую задаёт направление и относительную скорость актуатора.
     // Крайние положения должны аппаратно ограничиваться встроенными концевиками актуатора.
@@ -1654,9 +1670,10 @@ void loop() {
     // 5. Сформировать команды только для используемых реле SSR1–SSR3.
     // Радиоканал CH4 остаётся отдельным входом актуатора, но реле не включает.
     const bool radioDacPermit =
-        allCalibratedInputsValid && globalPermit && drive.valid && brush.valid;
+        allCalibratedInputsValid && globalPermit && drive.valid;
     const bool dacOutputsHealthy =
-        updateRadioDacOutputs(drive, brush, snapshot.ch8, radioDacPermit, nowMs);
+        updateRadioDacOutputs(drive, brush, snapshot.ch8, radioDacPermit,
+                              brush.valid, snapshot.sbusFailsafe, nowMs);
 
     // В стендовом режиме проверка SSR не должна зависеть от наличия всех трёх DAC:
     // это позволяет отдельно проверить релейную плату. Глобальная радиоблокировка
@@ -1671,8 +1688,8 @@ void loop() {
 
     const RelayRequests relayRequests = mapRelayRequests(
         relayLeftSpeed, relayRightSpeed,
-        brush.reverse,
-        allCalibratedInputsValid && drive.valid && brush.valid,
+        brush.valid && brush.reverse,
+        allCalibratedInputsValid && drive.valid,
         relayPermit,
         Config::RELAY_CHANNEL_REVERSE_THRESHOLD);
 

@@ -16,6 +16,8 @@ struct RadioSnapshot {
     RadioChannelReading ch4;
     RadioChannelReading ch7;
     RadioChannelReading ch8;
+    // True only while fresh SBUS frames explicitly carry the failsafe flag.
+    bool sbusFailsafe = false;
     // MIN/CENTER/MAX калибруются только для CH1–CH4.
     // CH7 считывается как PWM, CH8 декодируется из SBUS; они не калибруются.
     bool calibrationInputsValid() const {

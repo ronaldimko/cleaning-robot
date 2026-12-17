@@ -263,6 +263,11 @@ RadioSnapshot RadioInput::read() {
     }
     snapshot.ch8 = ch8;
 
+    // Expose the receiver's explicit failsafe flag independently of CH8 validity.
+    // A missing/stale SBUS stream is not treated as confirmed failsafe here.
+    snapshot.sbusFailsafe = sbusHasFrame_ && sbusFailsafe_ &&
+        (nowUs - sbusLastFrameTimeUs_ <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL);
+
     // CH7 передаётся на ServoOutput и веб-диагностику; CH8 ограничивает выходы MCP4725.
     snapshot.allChannelsValid = snapshot.calibrationInputsValid();
 
