@@ -21,7 +21,6 @@ constexpr uint32_t DAC_UPDATE_INTERVAL_MS = 20;
 // Активный LOW на GPIO23: OFF = HIGH, ON = LOW.
 constexpr uint32_t MCP_POWER_RELAY_STARTUP_DELAY_MS = 2000;
 constexpr uint32_t MCP_POWER_SETTLE_DELAY_MS = 100;
-constexpr uint32_t MCP_POWER_RESTORE_RETRY_MS = 1000;
 
 constexpr bool MCP_POWER_RELAY_ACTIVE_LOW = true;
 
