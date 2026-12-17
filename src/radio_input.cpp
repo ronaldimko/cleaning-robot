@@ -268,8 +268,9 @@ RadioSnapshot RadioInput::read() {
     snapshot.sbusFailsafe = sbusHasFrame_ && sbusFailsafe_ &&
         (nowUs - sbusLastFrameTimeUs_ <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL);
 
-    // CH7 передаётся на ServoOutput и веб-диагностику; CH8 ограничивает выходы MCP4725.
+    // CH7 передаётся на ServoOutput и веб-диагностику; CH8 ограничивает напряжение DAC гусениц.
     snapshot.allChannelsValid = snapshot.calibrationInputsValid();
 
     return snapshot;
 }
+

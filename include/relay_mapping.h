@@ -24,9 +24,7 @@ RelayRequests mapRelayRequests(float leftTrack, float rightTrack,
                                bool inputsValid, bool controlPermitted,
                                float threshold);
 
-// Разрешение релейных выходов:
-// - радиоблокировка обязательна всегда;
-// - в BENCH_TEST_MODE допускается отдельная проверка SSR без подключённых DAC;
-// - в рабочем режиме дополнительно требуется исправная запись всех DAC.
-bool relayControlPermit(bool radioArmed, bool dacOutputsHealthy,
+// Радиоблокировка обязательна всегда; стендовый режим обходит только проверку готовности прямых выходов.
+bool relayControlPermit(bool radioArmed, bool directOutputsReady,
                         bool benchTestMode);
+

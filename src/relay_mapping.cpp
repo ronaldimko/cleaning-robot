@@ -2,10 +2,10 @@
 
 #include <math.h>
 
-bool relayControlPermit(bool radioArmed, bool dacOutputsHealthy,
+bool relayControlPermit(bool radioArmed, bool directOutputsReady,
                         bool benchTestMode) {
-    // BENCH_TEST_MODE обходит только общий DAC-gate, но не радиоблокировку.
-    return radioArmed && (benchTestMode || dacOutputsHealthy);
+    // Стендовый режим обходит только проверку готовности выходов, но не радиоблокировку.
+    return radioArmed && (benchTestMode || directOutputsReady);
 }
 
 RelayRequests mapRelayRequests(float leftTrack, float rightTrack,
@@ -32,3 +32,4 @@ RelayRequests mapRelayRequests(float leftTrack, float rightTrack,
     result.ch3Reverse = ch3Reverse;
     return result;
 }
+

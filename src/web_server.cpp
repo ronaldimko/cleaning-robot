@@ -147,7 +147,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       <article class="channel-card ch3"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">≋</span><div><div class="channel-name">CH3</div><div class="channel-function">Щётка</div></div></div><span class="pill" id="ch3state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch3pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch3bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch3value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch3age">— мс</strong></div></article>
       <article class="channel-card ch4"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↔</span><div><div class="channel-name">CH4</div><div class="channel-function">Актуатор</div></div></div><span class="pill" id="ch4state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM · мкс</span><strong class="pulse-value" id="ch4pulse">—</strong></div><div class="axis-track"><div class="axis-center"></div><div class="axis-fill" id="ch4bar"></div></div><div class="range-labels"><span>−100%</span><span>Нейтраль</span><span>+100%</span></div><div class="command-line"><span class="metric-label">Команда</span><strong class="channel-value" id="ch4value">UNCAL</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch4age">— мс</strong></div></article>
       <article class="channel-card ch7"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">↻</span><div><div class="channel-name">CH7</div><div class="channel-function">Сервопривод · PWM GPIO36 · без калибровки</div></div></div><span class="pill" id="ch7state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">PWM приёмника · мкс</span><strong class="pulse-value" id="ch7pulse">—</strong></div><div class="axis-track linear"><div class="axis-fill" id="ch7bar"></div></div><div class="range-labels"><span>0%</span><span>75%</span><span>150%</span></div><div class="command-line"><span class="metric-label">Уровень сигнала</span><strong class="channel-value" id="ch7value">—</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch7age">— мс</strong></div></article>
-      <article class="channel-card ch8"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">⌁</span><div><div class="channel-name">CH8</div><div class="channel-function">Предел напряжения тяговых DAC · SBUS</div></div></div><span class="pill" id="ch8state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">SBUS CH8 · эквивалент, мкс</span><strong class="pulse-value" id="ch8pulse">—</strong></div><div class="axis-track linear"><div class="axis-fill" id="ch8bar"></div></div><div class="range-labels"><span>2,5 В</span><span>3,75 В</span><span>5 В</span></div><div class="command-line"><span class="metric-label">Максимум DAC гусениц</span><strong class="channel-value" id="ch8value">—</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch8age">— мс</strong></div></article>
+      <article class="channel-card ch8"><div class="channel-top"><div class="channel-label"><span class="channel-symbol">⌁</span><div><div class="channel-name">CH8</div><div class="channel-function">Предел напряжения DAC гусениц · SBUS</div></div></div><span class="pill" id="ch8state">Ожидание</span></div><div class="pulse-block"><span class="metric-label">SBUS CH8 · эквивалент, мкс</span><strong class="pulse-value" id="ch8pulse">—</strong></div><div class="axis-track linear"><div class="axis-fill" id="ch8bar"></div></div><div class="range-labels"><span>2,5 В</span><span>2,9 В</span><span>3,3 В</span></div><div class="command-line"><span class="metric-label">Максимум DAC гусениц</span><strong class="channel-value" id="ch8value">—</strong></div><div class="channel-age">Возраст сигнала: <strong id="ch8age">— мс</strong></div></article>
     </div>
     <p class="panel-kicker" id="telemetryTime" style="margin:11px 2px 0">Ожидание данных радиоприёмника…</p>
   </section>
@@ -155,7 +155,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   <div class="work-grid" id="calibration">
     <section class="panel calibration-panel" aria-labelledby="calibrationTitle">
       <div class="panel-head"><h2 id="calibrationTitle">Калибровка каналов</h2><span class="panel-kicker">Профиль радиоуправления</span></div>
-      <div class="calibration-intro">Калибруются только CH1–CH4. CH7 управляет сервоприводом на GPIO4 без калибровки и отображается для диагностики. CH8 не калибруется и задаёт предел 2,5–5 В для тяговых DAC. Полная процедура: 1) «Измерить центр»; 2) «Начать сбор диапазонов»; 3) провести каждый из CH1–CH4 через MIN и MAX; 4) «Завершить проверку»; 5) «Сохранить калибровку». До успешного сохранения полного профиля приводы остаются заблокированными. Перед калибровкой отключите силовое питание двигателей и актуатора.</div>
+      <div class="calibration-intro">Калибруются только CH1–CH4. CH7 управляет сервоприводом на GPIO4 без калибровки и отображается для диагностики. CH8 не калибруется и задаёт предел 2,5–3,3 В для встроенных DAC гусениц. Щётка получает цифровой сигнал HIGH/LOW на GPIO18. Полная процедура: 1) «Измерить центр»; 2) «Начать сбор диапазонов»; 3) провести каждый из CH1–CH4 через MIN и MAX; 4) «Завершить проверку»; 5) «Сохранить калибровку». До успешного сохранения полного профиля приводы остаются заблокированными. Перед калибровкой отключите силовое питание двигателей и актуатора.</div>
       <div class="calibration-list">
         <div class="axis-setting"><div class="axis-caption"><div class="channel-name">CH1 · Поворот</div><div class="axis-range" id="axis1range">Диапазон ещё не измерен</div></div><div class="axis-value"><span>MIN</span><strong id="min1">—</strong></div><div class="axis-value"><span>CENTER</span><strong id="center1">—</strong></div><div class="axis-value"><span>MAX</span><strong id="max1">—</strong></div><label class="deadband-field"><span>Deadband</span><input class="axis-input" type="number" id="db1" min="0" max="0.20" step="0.01" value="0.04" aria-label="Deadband CH1"></label><div class="axis-actions"><label class="axis-check"><input type="checkbox" id="inv1">Инверсия</label><button class="axis-apply" id="apply1" onclick="applyAxisSettings(1)">Применить и сохранить</button></div></div>
         <div class="axis-setting"><div class="axis-caption"><div class="channel-name">CH2 · Движение</div><div class="axis-range" id="axis2range">Диапазон ещё не измерен</div></div><div class="axis-value"><span>MIN</span><strong id="min2">—</strong></div><div class="axis-value"><span>CENTER</span><strong id="center2">—</strong></div><div class="axis-value"><span>MAX</span><strong id="max2">—</strong></div><label class="deadband-field"><span>Deadband</span><input class="axis-input" type="number" id="db2" min="0" max="0.20" step="0.01" value="0.04" aria-label="Deadband CH2"></label><div class="axis-actions"><label class="axis-check"><input type="checkbox" id="inv2">Инверсия</label><button class="axis-apply" id="apply2" onclick="applyAxisSettings(2)">Применить и сохранить</button></div></div>
@@ -184,15 +184,14 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   </div>
 
   <section class="panel" id="diagnostics" aria-labelledby="diagnosticsTitle">
-    <div class="panel-head"><h2 id="diagnosticsTitle">Диагностика выходов и оборудования</h2><span class="panel-kicker">Команды ESP32 и состояние I2C</span></div>
+    <div class="panel-head"><h2 id="diagnosticsTitle">Диагностика выходов и оборудования</h2><span class="panel-kicker">Состояние прямых выходов ESP32</span></div>
     <div class="diagnostic-grid">
       <article class="diagnostic-card"><div class="diagnostic-title">SSR1 · GPIO16</div><div class="diagnostic-subtitle">Команда реверса левой гусеницы</div><div class="diagnostic-value" id="ssr1value">—</div><span class="diag-state" id="ssr1state">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">SSR2 · GPIO17</div><div class="diagnostic-subtitle">Команда реверса правой гусеницы</div><div class="diagnostic-value" id="ssr2value">—</div><span class="diag-state" id="ssr2state">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">SSR3 · GPIO13</div><div class="diagnostic-subtitle">Команда реверса щётки</div><div class="diagnostic-value" id="ssr3value">—</div><span class="diag-state" id="ssr3state">Нет данных</span></article>
-      <article class="diagnostic-card"><div class="diagnostic-title">SSR4 · GPIO23</div><div class="diagnostic-subtitle">Питание MCP · активный LOW, OFF = HIGH</div><div class="diagnostic-value" id="ssr4value">—</div><span class="diag-state" id="ssr4state">Нет данных</span></article>
-      <article class="diagnostic-card"><div class="diagnostic-title">MCP4725 · левая гусеница</div><div class="diagnostic-subtitle">I2C0 · адрес 0x60</div><div class="diagnostic-value" id="dacLeftCode">—</div><div class="dac-meter"><span id="dacLeftMeter"></span></div><span class="diag-state" id="dacLeftState">Нет данных</span></article>
-      <article class="diagnostic-card"><div class="diagnostic-title">MCP4725 · правая гусеница</div><div class="diagnostic-subtitle">I2C0 · адрес 0x61</div><div class="diagnostic-value" id="dacRightCode">—</div><div class="dac-meter"><span id="dacRightMeter"></span></div><span class="diag-state" id="dacRightState">Нет данных</span></article>
-      <article class="diagnostic-card"><div class="diagnostic-title">MCP4725 · щётка</div><div class="diagnostic-subtitle">I2C1 · адрес 0x61</div><div class="diagnostic-value" id="dacBrushCode">—</div><div class="dac-meter"><span id="dacBrushMeter"></span></div><span class="diag-state" id="dacBrushState">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">ESP32 DAC · левая гусеница</div><div class="diagnostic-subtitle">GPIO25 · 0–3,3 В</div><div class="diagnostic-value" id="dacLeftCode">—</div><div class="dac-meter"><span id="dacLeftMeter"></span></div><span class="diag-state" id="dacLeftState">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">ESP32 DAC · правая гусеница</div><div class="diagnostic-subtitle">GPIO26 · 0–3,3 В</div><div class="diagnostic-value" id="dacRightCode">—</div><div class="dac-meter"><span id="dacRightMeter"></span></div><span class="diag-state" id="dacRightState">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">Щётка · GPIO18</div><div class="diagnostic-subtitle">Цифровой сигнал HIGH/LOW</div><div class="diagnostic-value" id="brushOutputValue">—</div><span class="diag-state" id="brushOutputState">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">Разрешение SSR1–SSR3</div><div class="diagnostic-subtitle">Общая программная блокировка</div><div class="diagnostic-value" id="relayPermitValue">—</div><span class="diag-state" id="relayPermitState">Нет данных</span></article>
     </div>
     <div class="safety-diagnostics">
@@ -335,11 +334,11 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
 
   function updateDacDiagnostic(name, dac) {
     const code = Number(dac.code) || 0;
-    el("dac" + name + "Code").textContent = code + " / 4095";
+    el("dac" + name + "Code").textContent = code + " / 255 · " + (code / 255 * 3.3).toFixed(2) + " В";
     el("dac" + name + "Meter").style.width =
-      (Math.max(0, Math.min(4095, code)) / 4095 * 100) + "%";
+      (Math.max(0, Math.min(255, code)) / 255 * 100) + "%";
     const state = el("dac" + name + "State");
-    state.textContent = dac.ready ? "I2C · СВЯЗЬ OK" : "ОШИБКА СВЯЗИ";
+    state.textContent = dac.ready ? "GPIO · ВЫХОД ГОТОВ" : "ВЫХОД НЕ ГОТОВ";
     state.className = "diag-state " + (dac.ready ? "ok" : "bad");
   }
 
@@ -351,12 +350,10 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
     setDiagnosticState("ssr3value", "ssr3state", data.relays.ssr3,
       "Реверс активен", "Реверс не активен");
 
-    setDiagnosticState("ssr4value", "ssr4state", data.mcp_power.enabled,
-      "GPIO23 LOW · питание включено", "GPIO23 HIGH · питание выключено");
-
-    updateDacDiagnostic("Left", data.dacs.left);
-    updateDacDiagnostic("Right", data.dacs.right);
-    updateDacDiagnostic("Brush", data.dacs.brush);
+    updateDacDiagnostic("Left", { ready: data.outputs.ready, code: data.outputs.left_code });
+    updateDacDiagnostic("Right", { ready: data.outputs.ready, code: data.outputs.right_code });
+    setDiagnosticState("brushOutputValue", "brushOutputState", data.outputs.brush_high,
+      "GPIO18 HIGH · щётка включена", "GPIO18 LOW · щётка выключена");
 
     el("relayPermitValue").textContent = data.relays.permitted ? "РАЗРЕШЕНО" : "ЗАБЛОКИРОВАНО";
     const permitState = el("relayPermitState");
@@ -390,12 +387,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
     if (data.radio_state === 4) {
       reasons.push("Обнаружена потеря радиосигнала. После восстановления подтвердите нейтраль.");
     }
-    if (data.output_fault_lock) reasons.push("Сработала блокировка выходов после ошибки DAC.");
-    if (data.manual_dac_override) reasons.push("Включён ручной тестовый режим DAC; автоматическое управление приостановлено.");
-    if (!data.mcp_power.enabled) reasons.push("Питание MCP4725 через SSR4 не включено.");
-    if (!data.dacs.left.ready || !data.dacs.right.ready || !data.dacs.brush.ready) {
-      reasons.push("Не все MCP4725 доступны по I2C. Проверьте питание, адреса и шины.");
-    }
+    if (!data.outputs.ready) reasons.push("Прямые выходы ESP32 не инициализированы.");
     const summary = el("safetySummary");
     const list = el("safetyReasons");
     if (data.armed) {
@@ -574,14 +566,9 @@ esp_err_t telemetryHandler(httpd_req_t* request) {
         "{\"id\":7,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s},"
         "{\"id\":8,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s}],"
         "\"speed_limit_percent\":%u,"
-        "\"mcp_power\":{\"enabled\":%s,\"active_low\":true},"
+        "\"outputs\":{\"ready\":%s,\"left_code\":%u,\"right_code\":%u,\"brush_high\":%s},"
         "\"relays\":{\"ssr1\":%s,\"ssr2\":%s,\"ssr3\":%s,\"permitted\":%s},"
-        "\"dacs\":{"
-        "\"left\":{\"ready\":%s,\"code\":%u},"
-        "\"right\":{\"ready\":%s,\"code\":%u},"
-        "\"brush\":{\"ready\":%s,\"code\":%u}},"
-        "\"radio_state\":%u,\"radio_neutral\":%s,"
-        "\"manual_dac_override\":%s,\"output_fault_lock\":%s}",
+        "\"radio_state\":%u,\"radio_neutral\":%s}",
 
         available ? "true" : "false",
         static_cast<unsigned long>(snapshot.updatedAtMs),
@@ -615,18 +602,16 @@ esp_err_t telemetryHandler(httpd_req_t* request) {
         snapshot.channels[5].calibratedValid ? "true" : "false", values[5],
 
         snapshot.speedLimitPercent,
-        snapshot.mcpPowerEnabled ? "true" : "false",
+        snapshot.outputsReady ? "true" : "false",
+        static_cast<unsigned int>(snapshot.leftDacCode),
+        static_cast<unsigned int>(snapshot.rightDacCode),
+        snapshot.brushOutputActive ? "true" : "false",
         snapshot.relaySsr1 ? "true" : "false",
         snapshot.relaySsr2 ? "true" : "false",
         snapshot.relaySsr3 ? "true" : "false",
         snapshot.relayOutputsPermitted ? "true" : "false",
-        snapshot.dacLeftReady ? "true" : "false", snapshot.leftDacCode,
-        snapshot.dacRightReady ? "true" : "false", snapshot.rightDacCode,
-        snapshot.dacBrushReady ? "true" : "false", snapshot.brushDacCode,
         static_cast<unsigned int>(snapshot.radioSafetyState),
-        snapshot.radioNeutral ? "true" : "false",
-        snapshot.manualDacOverride ? "true" : "false",
-        snapshot.outputFaultLock ? "true" : "false");
+        snapshot.radioNeutral ? "true" : "false");
 
     if (written <= 0 || written >= static_cast<int>(sizeof(json))) {
         httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Telemetry serialization failed");
@@ -1084,3 +1069,4 @@ bool webServerBegin() {
 
     return true;
 }
+

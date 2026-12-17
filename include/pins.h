@@ -17,21 +17,23 @@ constexpr uint8_t RADIO_CH7_SERVO = 36;       // GPIO36, только вход.
 constexpr uint8_t RADIO_SBUS_RX = 39;   // GPIO39/VN: UART2 RX для SBUS.
 
 // Дополнительные исполнительные выходы.
-constexpr uint8_t MCP_POWER_RELAY = 23; // SSR4: питание трёх MCP4725, активный LOW.
 constexpr uint8_t SERVO_OUTPUT = 4;    // PWM-сигнал сервопривода.
 constexpr uint8_t SERVICE_WIFI_JUMPER = 14; // Перемычка GPIO14-GND включает сервисный Wi-Fi при старте.
-
-constexpr uint8_t I2C0_SDA = 21;
-constexpr uint8_t I2C0_SCL = 22;
-constexpr uint8_t I2C1_SDA = 18;
-constexpr uint8_t I2C1_SCL = 19;
 
 constexpr uint8_t RELAY_CH1 = 16; // SSR1 — реверс левой гусеницы.
 constexpr uint8_t RELAY_CH2 = 17; // SSR2 — реверс правой гусеницы.
 constexpr uint8_t RELAY_CH3 = 13; // SSR3 — реверс щётки.
 
 
-constexpr uint8_t ACTUATOR_RPWM = 25;
-constexpr uint8_t ACTUATOR_LPWM = 26;
-constexpr uint8_t ACTUATOR_ENABLE = 27; // R_EN/L_EN совместно по ТЗ; проверить плату BTS7960.
+// Встроенные 8-битные ЦАП ESP32 задают скорость гусениц.
+constexpr uint8_t TRACK_LEFT_DAC = 25;
+constexpr uint8_t TRACK_RIGHT_DAC = 26;
+
+// Щётка получает цифровую команду включения/выключения.
+constexpr uint8_t BRUSH_ENABLE = 18;
+
+// PWM актуатора использует GPIO21/22. R_EN/L_EN подключены напрямую к 3,3 В.
+constexpr uint8_t ACTUATOR_RPWM = 21;
+constexpr uint8_t ACTUATOR_LPWM = 22;
 }
+

@@ -12,17 +12,10 @@ constexpr char WEB_UI_VERSION[] = "1.7.0";
 constexpr uint32_t SERIAL_BAUD = 115200;
 // Частота вывода диагностической телеметрии в Serial Monitor: 1 раз в секунду.
 constexpr uint32_t SERIAL_TELEMETRY_INTERVAL_MS = 1000;
-// Частота обновления трёх физических MCP4725 от радиоуправления.
-constexpr uint32_t DAC_UPDATE_INTERVAL_MS = 20;
+// Частота обновления выходов скорости гусениц и включения щётки.
+constexpr uint32_t OUTPUT_UPDATE_INTERVAL_MS = 20;
 
 /* Дополнительные входы и выходы радиоуправления. */
-// SSR4 остаётся выключенным первые 2 секунды после старта платы,
-// затем включается и остаётся включённым до отключения/перезапуска.
-// Активный LOW на GPIO23: OFF = HIGH, ON = LOW.
-constexpr uint32_t MCP_POWER_RELAY_STARTUP_DELAY_MS = 2000;
-constexpr uint32_t MCP_POWER_SETTLE_DELAY_MS = 100;
-
-constexpr bool MCP_POWER_RELAY_ACTIVE_LOW = true;
 
 // Серво: вход CH7 1000–2000 мкс растягивается до выходного диапазона ~150°.
 // Проверить механику и допустимый диапазон PWM конкретного сервопривода.
@@ -34,13 +27,13 @@ constexpr uint16_t SERVO_NEUTRAL_PULSE_US = 1500;
 constexpr uint16_t SERVO_MAX_PULSE_US = 2333;
 
 // CH8 из SBUS: raw 200..1800 преобразуется в эквивалент 1000..2000 мкс.
-// Регулятор задаёт предел MCP4725: 1000 = 2,5 В, 2000 = 5 В (при VDD=5 В).
+// Регулятор CH8 задаёт верхний предел встроенных DAC гусениц.
 constexpr uint16_t RADIO_SPEED_LIMIT_MIN_US = 1000;
 constexpr uint16_t RADIO_SPEED_LIMIT_MAX_US = 2000;
-// Расчёт ограничения тяговых MCP4725; фактический VDD модулей нужно подтвердить.
-constexpr float MCP4725_VDD_VOLTS = 5.0f;
+// Встроенные DAC ESP32 выдают выходное напряжение до 3,3 В.
+constexpr float ESP32_DAC_MAX_VOLTAGE = 3.3f;
 constexpr float TRACK_DAC_MAX_VOLTAGE_MIN = 2.5f;
-constexpr float TRACK_DAC_MAX_VOLTAGE_MAX = 5.0f;
+constexpr float TRACK_DAC_MAX_VOLTAGE_MAX = ESP32_DAC_MAX_VOLTAGE;
 
 // MC8RE-V2 PWM: nominal 1000-2000 us; with trim/mixing may be 880-2120 us.
 // These are broad plausibility bounds, not joystick calibration endpoints.
@@ -67,16 +60,15 @@ constexpr uint32_t RADIO_ARM_NEUTRAL_HOLD_MS = 250;
 constexpr float DRIVE_SLEW_PER_SECOND = 4.0f;
 
 // SSR1–SSR3 на GPIO16/17/13 управляют реверсом приводов.
-// Отдельное SSR4 на GPIO23 включает питание MCP после стартовой задержки.
-// GPIO23 выделен только под SSR4, не для переключения направления приводов.
+
 constexpr bool BENCH_TEST_MODE = true;
 // По первому стендовому наблюдению входы платы активны по LOW.
 // Подтвердить по индикаторам каждого канала; при несовпадении изменить отдельно.
 constexpr bool RELAY_CH1_ACTIVE_LOW = true;
 constexpr bool RELAY_CH2_ACTIVE_LOW = true;
 constexpr bool RELAY_CH3_ACTIVE_LOW = true;
-// Порог реверса гусениц согласован с программным порогом их DAC,
- // чтобы небольшие колебания около нейтрали не переключали SSR.
+// Порог реверса гусениц согласован с порогом их прямых DAC-выходов,
+// чтобы небольшие колебания около нейтрали не переключали SSR.
 constexpr float RELAY_CHANNEL_REVERSE_THRESHOLD = 0.08f;
 constexpr bool RELAY_GPIO_OUTPUTS_ENABLED = true;
 
@@ -101,3 +93,4 @@ constexpr float ACTUATOR_ACTIVATION_THRESHOLD = 0.01f;
 constexpr bool ACTUATOR_LIMITS_CONFIGURED = true;
 constexpr bool ACTUATOR_OUTPUTS_ENABLED = true;
 }
+

@@ -42,9 +42,10 @@ struct WebTelemetrySnapshot {
     WebChannelTelemetry channels[6];
     WebCalibrationAxisTelemetry axes[4];
     uint32_t updatedAtMs = 0;
-    uint16_t leftDacCode = 0;
-    uint16_t rightDacCode = 0;
-    uint16_t brushDacCode = 0;
+    uint8_t leftDacCode = 0;
+    uint8_t rightDacCode = 0;
+    bool brushOutputActive = false;
+    bool outputsReady = false;
     uint8_t speedLimitPercent = 0;
     uint8_t radioSafetyState = 0;
     bool calibrationReady = false;
@@ -54,16 +55,10 @@ struct WebTelemetrySnapshot {
     bool allChannelsValid = false;
     bool armed = false;
     bool radioNeutral = false;
-    bool manualDacOverride = false;
-    bool outputFaultLock = false;
-    bool mcpPowerEnabled = false;
     bool relaySsr1 = false;
     bool relaySsr2 = false;
     bool relaySsr3 = false;
     bool relayOutputsPermitted = false;
-    bool dacLeftReady = false;
-    bool dacRightReady = false;
-    bool dacBrushReady = false;
 };
 
 void webServerDisable();
@@ -76,3 +71,4 @@ bool webServerTakeCalibrationCommand(WebCalibrationCommand& command);
 void webServerReportCalibrationCommand(uint32_t requestId,
                                        bool success,
                                        const char* message);
+
