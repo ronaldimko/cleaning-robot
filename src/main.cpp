@@ -683,13 +683,13 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
                            const RadioChannelReading& ch8,
                            bool permitted,
                            bool brushPermitted,
-                           bool sbusFailsafe,
+                           bool sbusLinkValid,
                            uint32_t nowMs) {
-    // SBUS failsafe must also stop the brush if a diagnostic DAC override is active.
-    if (sbusFailsafe && manualDacOverride && dacDevicesReady) {
+    // Даже ручной тест DAC не должен удерживать щётку при потере SBUS.
+    if (!sbusLinkValid && manualDacOverride && dacDevicesReady) {
         if (!brushDac.writeRaw(0)) {
             dacDevicesReady = false;
-            terminal.println("ОШИБКА: не удалось остановить DAC щётки при SBUS failsafe.");
+            terminal.println("ОШИБКА: не удалось обнулить DAC щётки при потере SBUS.");
             return false;
         }
         lastBrushDacCode = 0;
@@ -1680,7 +1680,7 @@ void loop() {
         allCalibratedInputsValid && globalPermit && drive.valid;
     const bool dacOutputsHealthy =
         updateRadioDacOutputs(drive, brush, snapshot.ch8, radioDacPermit,
-                              brush.valid, snapshot.sbusFailsafe, nowMs);
+                              brush.valid, sbusLinkValid, nowMs);
 
     // В стендовом режиме проверка SSR не должна зависеть от наличия всех трёх DAC:
     // это позволяет отдельно проверить релейную плату. Глобальная радиоблокировка
