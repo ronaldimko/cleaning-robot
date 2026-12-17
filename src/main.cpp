@@ -61,6 +61,7 @@ bool mcpPowerEnabled = false;
 bool manualDacOverride = false;
 bool radioDacWasEnabled = false;
 uint32_t lastDacUpdateMs = 0;
+uint32_t lastMcpPowerRestoreAttemptMs = 0;
 uint16_t lastLeftDacCode = 0;
 uint16_t lastRightDacCode = 0;
 uint16_t lastBrushDacCode = 0;
@@ -93,8 +94,7 @@ void initializeMcpPowerRelay() {
     pinMode(Pins::MCP_POWER_RELAY, OUTPUT);
 }
 
-// По истечении двух секунд включаем SSR4 и оставляем его активным.
-// Эта функция намеренно не выключает SSR4 по таймеру после включения.
+// По истечении двух секунд включаем SSR4 для начальной инициализации MCP.
 void enableMcpPowerAfterStartupDelay(uint32_t setupStartedAtMs) {
     const uint32_t elapsedMs = millis() - setupStartedAtMs;
     if (elapsedMs < Config::MCP_POWER_RELAY_STARTUP_DELAY_MS) {
@@ -761,6 +761,47 @@ void zeroAllDacsAtStartup() {
     terminal.print("  LEFT: "); terminal.println(leftZero ? "OK" : "NO ACK");
     terminal.print("  RIGHT: "); terminal.println(rightZero ? "OK" : "NO ACK");
     terminal.print("  BRUSH: "); terminal.println(brushZero ? "OK" : "NO ACK");
+}
+
+void updateMcpPowerForReceiverLink(bool receiverLinkValid, uint32_t nowMs) {
+    if (!receiverLinkValid) {
+        manualDacOverride = false;
+        if (mcpPowerEnabled) {
+            // Сначала просим все MCP выдать ноль, затем физически снимаем питание.
+            const bool zeroed = dacDevicesReady && writeAllDacsZero();
+            if (!zeroed) {
+                terminal.println("ПРЕДУПРЕЖДЕНИЕ: ноль DAC не подтверждён перед отключением SSR4.");
+            }
+            setMcpPowerRelay(false);
+            mcpPowerEnabled = false;
+            dacDevicesReady = false;
+            radioDacWasEnabled = false;
+            terminal.println("SBUS потерян/failsafe: SSR4 выключено, питание MCP снято.");
+        }
+        return;
+    }
+
+    if (mcpPowerEnabled ||
+        nowMs - lastMcpPowerRestoreAttemptMs < Config::MCP_POWER_RESTORE_RETRY_MS) {
+        return;
+    }
+
+    lastMcpPowerRestoreAttemptMs = nowMs;
+    setMcpPowerRelay(true);
+    delay(Config::MCP_POWER_SETTLE_DELAY_MS);
+
+    const bool initialized = initializeDacDevices();
+    const bool zeroed = writeAllDacsZero();
+    dacDevicesReady = initialized && zeroed;
+    if (dacDevicesReady) {
+        mcpPowerEnabled = true;
+        radioDacWasEnabled = false;
+        terminal.println("SBUS восстановлен: MCP запущены и обнулены; ожидается нейтраль для ARM.");
+    } else {
+        setMcpPowerRelay(false);
+        mcpPowerEnabled = false;
+        terminal.println("ОШИБКА восстановления MCP: SSR4 снова выключено; повтор через 1 с.");
+    }
 }
 
 void printDacStatus() {
@@ -1584,6 +1625,7 @@ void loop() {
     // 1. Обслужить команды пользователя и получить свежие PWM-импульсы.
     pollSerialCommands();
     const RadioSnapshot snapshot = radioInput.read();
+    updateMcpPowerForReceiverLink(snapshot.receiverLinkValid, millis());
     // CH7 PWM на GPIO36 управляет сервоприводом независимо от ARM гусениц.
     // При потере/некорректном импульсе ServoOutput возвращает его в центр.
     servoOutput.update(snapshot.ch7, true);
@@ -1602,7 +1644,8 @@ void loop() {
         snapshot.allChannelsValid &&
         steering.valid && throttle.valid && brushInput.valid && actuatorInput.valid;
     const bool receiverInputsValid =
-        allCalibratedInputsValid && snapshot.receiverLinkValid;
+        allCalibratedInputsValid && snapshot.receiverLinkValid &&
+        mcpPowerEnabled && dacDevicesReady;
 
     // 3. Общее разрешение: валидны все каналы и все органы управления
     // удерживаются в нейтрали заданное время после включения/потери сигнала.
