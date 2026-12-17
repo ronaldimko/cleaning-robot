@@ -153,7 +153,6 @@ void RadioInput::begin() {
     sbusLastFrameTimeUs_ = 0;
     sbusChannel8Raw_ = 0;
     sbusHasFrame_ = false;
-    sbusFrameLost_ = true;
     sbusFailsafe_ = true;
 
     begun_ = true;
@@ -202,7 +201,6 @@ void RadioInput::pollSbus() {
         SbusDecodedFrame decoded;
         if (decodeSbusFrame(sbusBuffer_, decoded)) {
             sbusChannel8Raw_ = decoded.channels[7];
-            sbusFrameLost_ = decoded.frameLost;
             sbusFailsafe_ = decoded.failsafe;
             sbusLastFrameTimeUs_ = nowUs;
             sbusHasFrame_ = true;
@@ -261,12 +259,12 @@ RadioSnapshot RadioInput::read() {
 
         const bool fresh =
             ageUs <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL;
-        ch8.valid = fresh && rawInRange && !sbusFrameLost_ && !sbusFailsafe_;
+        ch8.valid = fresh && rawInRange && !sbusFailsafe_;
     }
     snapshot.ch8 = ch8;
     snapshot.receiverLinkValid = sbusHasFrame_ &&
         nowUs - sbusLastFrameTimeUs_ <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL &&
-        !sbusFrameLost_ && !sbusFailsafe_;
+        !sbusFailsafe_;
 
     // CH7 передаётся на ServoOutput и веб-диагностику; CH8 ограничивает выходы MCP4725.
     snapshot.allChannelsValid = snapshot.calibrationInputsValid();

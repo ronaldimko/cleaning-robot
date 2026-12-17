@@ -16,7 +16,7 @@ struct RadioSnapshot {
     RadioChannelReading ch4;
     RadioChannelReading ch7;
     RadioChannelReading ch8;
-    // Состояние RF-связи по свежим SBUS-кадрам и флагам frame-lost/failsafe.
+    // Состояние связи по свежим SBUS-кадрам и флагу failsafe.
     bool receiverLinkValid = false;
     // MIN/CENTER/MAX калибруются только для CH1–CH4.
     // CH7 считывается как PWM, CH8 декодируется из SBUS; они не калибруются.
@@ -46,7 +46,6 @@ private:
     uint16_t sbusChannel8Raw_ = 0;
     bool sbusHasFrame_ = false;
     bool sbusRxInverted_ = true;
-    bool sbusFrameLost_ = true;
     bool sbusFailsafe_ = true;
 
     void pollSbus();
