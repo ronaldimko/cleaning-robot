@@ -45,16 +45,16 @@ private:
     bool allNeutral(float ch1, float ch2, float ch3, float ch4) const;
 };
 
-// Independent safety gate for the brush. A sustained SBUS frame-loss condition
-// turns the brush off without unnecessarily stopping the drive outputs. It
-// only releases after the radio is healthy and CH3 has remained neutral.
+// Independent fail-safe gate for the brush. Any fresh SBUS frame-loss flag
+// turns the brush off immediately without unnecessarily stopping the drive outputs.
+// It only releases after SBUS recovers and CH3 has remained neutral.
 class BrushRadioSafetyGate {
 public:
     explicit BrushRadioSafetyGate(float neutralThreshold = 0.08f,
                                   uint32_t neutralHoldMs = 250);
 
     bool update(bool sbusLinkValid,
-                bool persistentSbusFrameLoss,
+                bool sbusFrameLost,
                 bool brushInputValid,
                 float brushInput,
                 uint32_t nowMs);
