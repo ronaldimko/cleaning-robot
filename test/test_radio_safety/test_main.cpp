@@ -144,6 +144,45 @@ void test_stick_movement_does_not_disarm_after_arming() {
                       static_cast<int>(status.state));
 }
 
+void test_brush_gate_starts_inhibited_until_neutral_is_stable() {
+    BrushRadioSafetyGate gate(0.08f, 250);
+
+    TEST_ASSERT_FALSE(gate.update(true, false, true, 0.0f, 0));
+    TEST_ASSERT_TRUE(gate.isInhibited());
+    TEST_ASSERT_FALSE(gate.update(true, false, true, 0.0f, 249));
+    TEST_ASSERT_TRUE(gate.update(true, false, true, 0.0f, 250));
+    TEST_ASSERT_FALSE(gate.isInhibited());
+}
+
+void test_persistent_sbus_loss_turns_brush_off_and_requires_neutral_to_recover() {
+    BrushRadioSafetyGate gate(0.08f, 250);
+    TEST_ASSERT_FALSE(gate.update(true, false, true, 0.0f, 0));
+    TEST_ASSERT_TRUE(gate.update(true, false, true, 0.0f, 250));
+
+    TEST_ASSERT_FALSE(gate.update(true, true, true, 0.7f, 300));
+    TEST_ASSERT_TRUE(gate.isInhibited());
+
+    TEST_ASSERT_FALSE(gate.update(true, false, true, 0.7f, 400));
+    TEST_ASSERT_FALSE(gate.update(true, false, true, 0.0f, 500));
+    TEST_ASSERT_FALSE(gate.update(true, false, true, 0.0f, 749));
+    TEST_ASSERT_TRUE(gate.update(true, false, true, 0.0f, 750));
+    TEST_ASSERT_FALSE(gate.isInhibited());
+}
+
+void test_brush_gate_latches_on_stale_link_or_invalid_ch3() {
+    BrushRadioSafetyGate gate(0.08f, 100);
+    TEST_ASSERT_FALSE(gate.update(true, false, true, 0.0f, 0));
+    TEST_ASSERT_TRUE(gate.update(true, false, true, 0.0f, 100));
+
+    TEST_ASSERT_FALSE(gate.update(false, false, true, 0.0f, 110));
+    TEST_ASSERT_TRUE(gate.isInhibited());
+    TEST_ASSERT_FALSE(gate.update(true, false, false, 0.0f, 120));
+    TEST_ASSERT_FALSE(gate.update(true, false, true, 0.5f, 130));
+    TEST_ASSERT_FALSE(gate.update(true, false, true, 0.0f, 140));
+    TEST_ASSERT_TRUE(gate.update(true, false, true, 0.0f, 240));
+    TEST_ASSERT_FALSE(gate.isInhibited());
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -156,5 +195,8 @@ int main(int, char**) {
     RUN_TEST(test_non_finite_and_out_of_range_values_are_rejected);
     RUN_TEST(test_all_four_controls_participate_in_neutral_check_after_signal_loss);
     RUN_TEST(test_stick_movement_does_not_disarm_after_arming);
+    RUN_TEST(test_brush_gate_starts_inhibited_until_neutral_is_stable);
+    RUN_TEST(test_persistent_sbus_loss_turns_brush_off_and_requires_neutral_to_recover);
+    RUN_TEST(test_brush_gate_latches_on_stale_link_or_invalid_ch3);
     return UNITY_END();
 }
