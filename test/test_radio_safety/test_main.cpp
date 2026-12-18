@@ -154,7 +154,7 @@ void test_brush_gate_starts_inhibited_until_neutral_is_stable() {
     TEST_ASSERT_FALSE(gate.isInhibited());
 }
 
-void test_persistent_sbus_loss_turns_brush_off_and_requires_neutral_to_recover() {
+void test_single_sbus_frame_loss_immediately_stops_brush_and_requires_neutral_to_recover() {
     BrushRadioSafetyGate gate(0.08f, 250);
     TEST_ASSERT_FALSE(gate.update(true, false, true, 0.0f, 0));
     TEST_ASSERT_TRUE(gate.update(true, false, true, 0.0f, 250));
@@ -196,7 +196,7 @@ int main(int, char**) {
     RUN_TEST(test_all_four_controls_participate_in_neutral_check_after_signal_loss);
     RUN_TEST(test_stick_movement_does_not_disarm_after_arming);
     RUN_TEST(test_brush_gate_starts_inhibited_until_neutral_is_stable);
-    RUN_TEST(test_persistent_sbus_loss_turns_brush_off_and_requires_neutral_to_recover);
+    RUN_TEST(test_single_sbus_frame_loss_immediately_stops_brush_and_requires_neutral_to_recover);
     RUN_TEST(test_brush_gate_latches_on_stale_link_or_invalid_ch3);
     return UNITY_END();
 }
