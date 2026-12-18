@@ -261,7 +261,7 @@ RadioSnapshot RadioInput::read() {
 
         const bool fresh =
             ageUs <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL;
-        ch8.valid = fresh && rawInRange && !sbusFailsafe_ && !sbusFrameLost_;
+        ch8.valid = fresh && rawInRange && !sbusFailsafe_;
     }
     snapshot.ch8 = ch8;
 
