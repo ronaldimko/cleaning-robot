@@ -1217,10 +1217,12 @@ void loop() {
     // Один потерянный SBUS-кадр не должен защёлкивать блокировку всего управления.
     // Реальную потерю связи определяем по failsafe или отсутствию свежих SBUS-кадров.
     const bool sbusLinkValid = snapshot.ch8.valid && !snapshot.sbusFailsafe;
-    // Persistent frame loss blocks only the brush; a single lost frame is filtered.
-    // The brush is released only after SBUS recovers and CH3 is held neutral.
+    // A single SBUS frameLost is enough to stop the brush immediately.
+    // PWM CH3 may retain its last active value after RF loss, so do not wait
+    // for three consecutive lost frames before dropping GPIO18.
+    // Re-enable only after SBUS recovers and CH3 is neutral for 250 ms.
     const bool brushRadioPermit = brushRadioSafety.update(
-        sbusLinkValid, snapshot.sbusPersistentFrameLoss,
+        sbusLinkValid, snapshot.sbusFrameLost,
         brushInput.valid, brushInput.value, nowMs);
 
     // 3. Общее разрешение: валидны все каналы и все органы управления
