@@ -23,3 +23,13 @@ jobs:
 
       - name: Модульные тесты алгоритмов управления
         run: pio test -e native
+
+      - name: Сохранить готовую прошивку ESP32
+        uses: actions/upload-artifact@v4
+        with:
+          name: cleaning-robot-esp32-firmware
+          path: |
+            .pio/build/esp32dev/firmware.bin
+            .pio/build/esp32dev/firmware.elf
+          if-no-files-found: error
+          retention-days: 14
