@@ -1029,9 +1029,9 @@ bool webServerBegin() {
     serverConfig.server_port = Config::WEB_HTTP_PORT;
     serverConfig.stack_size = 6144;
     // Не позволять обслуживанию HTTP с высоким приоритетом вытеснять
-    // основной цикл радио/приводов. Ограничиваем сервер ядром 1 и приоритетом 1.
+    // основной цикл радио/приводов. Выносим HTTP-сервер на ядро 0 и оставляем приоритет 1, чтобы не конкурировать с основным loop на ядре 1.
     serverConfig.task_priority = 1;
-    serverConfig.core_id = 1;
+    serverConfig.core_id = 0;
     serverConfig.max_open_sockets = 4;
     serverConfig.max_uri_handlers = 16;
     serverConfig.lru_purge_enable = true;
