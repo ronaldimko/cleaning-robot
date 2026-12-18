@@ -861,19 +861,41 @@ void setup() {
 
     bool persistentCalibrationLock = false;
     const bool persistentLockRead = readPersistentCalibrationLock(persistentCalibrationLock);
-    if (!persistentLockRead || persistentCalibrationLock) {
+
+    if (!persistentLockRead) {
+        // Неизвестное состояние NVS — безопасно блокируем все приводы.
         calibrationChangesPending = true;
         radioCalibration.invalidate();
-        if (!persistentLockRead) {
-            writePersistentCalibrationLock(true);
-            terminal.println("ОШИБКА чтения статуса калибровки в NVS. Работа заблокирована по безопасному режиму.");
-        } else {
-            terminal.println("Незавершённая калибровка обнаружена после перезапуска. Старый профиль не активирован.");
-        }
-    } else if (radioCalibration.load()) {
-        terminal.println("Сохранённая калибровка загружена из NVS.");
+        writePersistentCalibrationLock(true);
+        terminal.println("ОШИБКА чтения статуса калибровки в NVS. Работа заблокирована по безопасному режиму.");
     } else {
-        terminal.println("Калибровка не найдена или недействительна. Каналы отображаются как UNCAL.");
+        // Сначала пробуем загрузить ПОЛНОСТЬЮ сохранённый профиль. Маркер версии
+        // записывается последним в RadioCalibration::save(), поэтому успешная
+        // load() подтверждает целостный профиль из NVS.
+        const bool savedProfileLoaded = radioCalibration.load();
+
+        if (persistentCalibrationLock && savedProfileLoaded) {
+            // Если питание пропало посреди мастера калибровки, не оставляем
+            // машину навсегда DISARM: восстанавливаем предыдущий проверенный
+            // профиль. Незавершённые изменения RAM после перезапуска уже потеряны.
+            if (clearCalibrationChangesPending()) {
+                terminal.println("Восстановлен последний полностью сохранённый профиль калибровки; незавершённые изменения отброшены.");
+            } else {
+                radioCalibration.invalidate();
+                terminal.println("ОШИБКА: проверенный профиль найден, но блокировку NVS снять не удалось. Приводы остаются заблокированы.");
+            }
+        } else if (persistentCalibrationLock) {
+            // Нет целого сохранённого профиля: нельзя включать приводы по догадке.
+            calibrationChangesPending = true;
+            radioCalibration.invalidate();
+            terminal.println("Есть незавершённая калибровка и нет действующего сохранённого профиля. Требуется полная калибровка CH1–CH4.");
+        } else if (savedProfileLoaded) {
+            calibrationChangesPending = false;
+            terminal.println("Сохранённая калибровка загружена из NVS.");
+        } else {
+            calibrationChangesPending = false;
+            terminal.println("Калибровка не найдена или недействительна. Требуется полная калибровка CH1–CH4; приводы заблокированы.");
+        }
     }
 
     terminal.println();
