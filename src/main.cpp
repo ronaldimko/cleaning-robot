@@ -911,6 +911,8 @@ void printDiagnostics(const RadioSnapshot& snapshot,
     terminal.print(snapshot.allChannelsValid ? "YES" : "NO");
     terminal.print(" | SBUS_FAILSAFE=");
     terminal.print(snapshot.sbusFailsafe ? "YES" : "NO");
+    terminal.print(" | SBUS_FRAME_LOST=");
+    terminal.print(snapshot.sbusFrameLost ? "YES" : "NO");
     terminal.print(" | SAFETY=");
 
     switch (safety.state) {
@@ -1185,7 +1187,7 @@ void loop() {
         steering.valid && throttle.valid && brushInput.valid && actuatorInput.valid;
     // PWM приёмника может оставаться правдоподобным после потери RF-связи.
     // Требуем свежий SBUS CH8 без failsafe, чтобы fail-safe PWM CH3 не включил щётку.
-    const bool sbusLinkValid = snapshot.ch8.valid && !snapshot.sbusFailsafe;
+    const bool sbusLinkValid = snapshot.ch8.valid && !snapshot.sbusFailsafe && !snapshot.sbusFrameLost;
 
     // 3. Общее разрешение: валидны все каналы и все органы управления
     // удерживаются в нейтрали заданное время после включения/потери сигнала.
