@@ -364,14 +364,14 @@ bool captureNeutralCenters(char* errorMessage, size_t errorMessageSize) {
 
         // CH7 (PWM) и CH8 (SBUS) не входят в эту проверку: они только измеряются.
         if (snapshot.ch3ReceiverFailsafe) {
-        snprintf(errorMessage, errorMessageSize,
-                 "Приёмник в Fail-safe: физический CH3=%u мкс (ожидается около 900 мкс). Центр не измерен.",
-                 static_cast<unsigned int>(snapshot.ch3.pulseUs));
-        terminal.println(errorMessage);
-        return false;
-    }
+            snprintf(errorMessage, errorMessageSize,
+                     "Приёмник в Fail-safe: физический CH3=%u мкс (ожидается около 900 мкс). Центр не измерен.",
+                     static_cast<unsigned int>(snapshot.ch3.pulseUs));
+            terminal.println(errorMessage);
+            return false;
+        }
 
-    if (!snapshot.calibrationInputsValid()) {
+        if (!snapshot.calibrationInputsValid()) {
             const RadioChannelReading* readings[4] = {
                 &snapshot.ch1, &snapshot.ch2, &snapshot.ch3, &snapshot.ch4
             };
