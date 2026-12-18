@@ -379,7 +379,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
     const servoState = el("servoOutputState");
     servoState.textContent = servo.radio_permitted
       ? "Радиоканал разрешён"
-      : "Центрирование · RF блокировка";
+      : "Удержание последнего положения · RF блокировка";
     servoState.className = "diag-state " + (servo.radio_permitted ? "ok" : "bad");
 
     const ch3 = data.channels.find(channel => channel.id === 3);
