@@ -2,6 +2,7 @@
 
 #include <Preferences.h>
 #include <math.h>
+#include <nvs.h>
 #include "config.h"
 
 namespace {
@@ -113,33 +114,53 @@ bool RadioCalibration::save() {
         }
     }
 
-    Preferences preferences;
-    if (!preferences.begin("radioCal", false)) {
+    // ВАЖНО ДЛЯ WI-FI: Preferences::put* вызывает nvs_commit() при каждой
+    // записи. Здесь 20 параметров профиля, поэтому прежняя реализация могла
+    // выполнять десятки синхронных операций flash во время HTTP-обслуживания.
+    // Записываем все поля через NVS API и выполняем ровно один commit.
+    // Маркер version также входит в эту транзакцию: после сбоя питания будет
+    // доступен либо старый целый профиль, либо новый целый профиль.
+    nvs_handle_t handle = 0;
+    esp_err_t err = nvs_open("radioCal", NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
         return false;
     }
 
-    // Маркер версии подтверждает целостность полного набора параметров.
-    // Если старый маркер не удалить, частичная перезапись может выглядеть валидной.
-    if (preferences.isKey("version") && !preferences.remove("version")) {
-        preferences.end();
+    const esp_err_t eraseErr = nvs_erase_key(handle, "version");
+    if (eraseErr != ESP_OK && eraseErr != ESP_ERR_NVS_NOT_FOUND) {
+        nvs_close(handle);
         return false;
     }
 
-    bool success = true;
-    for (uint8_t i = 0; i < CHANNEL_COUNT; ++i) {
-        success &= preferences.putUShort(minKeys[i], axes_[i].minUs) > 0;
-        success &= preferences.putUShort(centerKeys[i], axes_[i].centerUs) > 0;
-        success &= preferences.putUShort(maxKeys[i], axes_[i].maxUs) > 0;
-        success &= preferences.putFloat(deadbandKeys[i], axes_[i].deadband) > 0;
-        success &= preferences.putBool(invertKeys[i], axes_[i].inverted) > 0;
+    for (uint8_t i = 0; i < CHANNEL_COUNT && err == ESP_OK; ++i) {
+        err = nvs_set_u16(handle, minKeys[i], axes_[i].minUs);
+        if (err == ESP_OK) {
+            err = nvs_set_u16(handle, centerKeys[i], axes_[i].centerUs);
+        }
+        if (err == ESP_OK) {
+            err = nvs_set_u16(handle, maxKeys[i], axes_[i].maxUs);
+        }
+        if (err == ESP_OK) {
+            // Preferences::putFloat хранит float как NVS blob.
+            err = nvs_set_blob(handle, deadbandKeys[i],
+                               &axes_[i].deadband, sizeof(float));
+        }
+        if (err == ESP_OK) {
+            // Preferences::putBool хранит bool как uint8_t.
+            const uint8_t inverted = axes_[i].inverted ? 1U : 0U;
+            err = nvs_set_u8(handle, invertKeys[i], inverted);
+        }
     }
 
-    if (success) {
-        success = preferences.putUChar("version", CALIBRATION_VERSION) > 0;
+    if (err == ESP_OK) {
+        err = nvs_set_u8(handle, "version", CALIBRATION_VERSION);
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
     }
 
-    preferences.end();
-    return success;
+    nvs_close(handle);
+    return err == ESP_OK;
 }
 
 bool RadioCalibration::reset() {

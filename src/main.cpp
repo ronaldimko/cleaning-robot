@@ -1161,46 +1161,44 @@ void processWebCalibrationCommands() {
                 message = "Сначала завершите калибровку всех четырёх каналов.";
                 break;
             }
-            if (!disarmForAxisParameterChange()) {
-                message = "Не удалось перевести выходы в безопасное состояние.";
-                break;
-            }
-            if (!markCalibrationChangesPending()) {
-                message = "Ошибка записи блокировки NVS; параметры не менялись.";
-                break;
-            }
 
             const uint8_t channelIndex = static_cast<uint8_t>(command.channel - 1U);
             const AxisCalibration previousAxis = radioCalibration.getAxis(channelIndex);
-            const bool deadbandApplied = radioCalibration.setDeadband(channelIndex, command.deadband);
+
+            const bool deadbandApplied =
+                radioCalibration.setDeadband(channelIndex, command.deadband);
             const bool inversionApplied = deadbandApplied &&
                 radioCalibration.setInverted(channelIndex, command.inverted);
 
             if (!deadbandApplied || !inversionApplied) {
-                // Откатываем только выбранный канал; остальные три оси не трогаем.
+                // Недопустимая настройка не должна менять RAM или NVS.
                 radioCalibration.setDeadband(channelIndex, previousAxis.deadband);
                 radioCalibration.setInverted(channelIndex, previousAxis.inverted);
-                if (radioCalibration.save() && clearCalibrationChangesPending()) {
-                    message = "Недопустимые настройки. Прежние параметры канала восстановлены и сохранены; остальные каналы не изменены.";
-                } else {
-                    message = "Ошибка NVS. Повторите сохранение, питание не выключайте.";
-                }
+                message = "Недопустимые параметры. Предыдущие настройки канала сохранены.";
                 break;
             }
 
-            // Сохраняем полный профиль: изменились только параметры выбранного канала,
-            // MIN/CENTER/MAX и все параметры остальных трёх каналов остаются прежними.
-            if (!radioCalibration.save()) {
-                message = "Ошибка NVS. Повторите сохранение, питание не выключайте.";
+            // Сначала гарантированно отключаем исполнительные выходы. NVS-профиль
+            // сохраняется одной транзакцией ниже; промежуточный calLock не нужен:
+            // старый профиль остаётся целым, пока новый не подтверждён commit.
+            if (!disarmForAxisParameterChange()) {
+                radioCalibration.setDeadband(channelIndex, previousAxis.deadband);
+                radioCalibration.setInverted(channelIndex, previousAxis.inverted);
+                message = "Не удалось перевести выходы в безопасное состояние.";
                 break;
             }
-            if (!clearCalibrationChangesPending()) {
-                message = "Профиль записан; повторите сохранение для снятия блокировки.";
+
+            if (!radioCalibration.save()) {
+                // При неудачном commit возвращаем настройки RAM к последнему
+                // подтверждённому профилю; старый NVS-профиль не повреждаем.
+                radioCalibration.setDeadband(channelIndex, previousAxis.deadband);
+                radioCalibration.setInverted(channelIndex, previousAxis.inverted);
+                message = "Ошибка атомарного сохранения NVS. Возвращены предыдущие настройки.";
                 break;
             }
 
             success = true;
-            message = "Настройки сохранены; остальные каналы не изменены.";
+            message = "Настройки сохранены одной транзакцией. Остальные каналы не изменены; требуется нейтраль для повторного ARM.";
             break;
         }
     }
