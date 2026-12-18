@@ -14,6 +14,19 @@ float clampSpeed(float value) {
 }
 }
 
+bool brushEnableRequested(const BrushCommand& command,
+                          bool radioPermitted,
+                          bool switchActive,
+                          float activationThreshold) {
+    if (!radioPermitted || !switchActive || !command.valid ||
+        !isfinite(command.speed) || !isfinite(activationThreshold) ||
+        activationThreshold < 0.0f || activationThreshold >= 1.0f) {
+        return false;
+    }
+
+    return fabsf(command.speed) > activationThreshold;
+}
+
 BrushController::BrushController(float slewPerSecond,
                                  uint32_t stopDwellMs,
                                  uint32_t contactSettleMs,

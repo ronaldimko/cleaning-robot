@@ -534,6 +534,7 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
                            const RadioChannelReading& ch8,
                            bool permitted,
                            bool brushPermitted,
+                           bool brushSwitchActive,
                            bool sbusLinkValid,
                            uint32_t nowMs) {
     if (!directOutputsReady) {
@@ -547,10 +548,13 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
         return true;
     }
 
-    // Brush safety is not rate-limited with the DAC updates: on an interlock,
-    // stale command, or neutral switch position, drop GPIO18 immediately.
-    if (!brushPermitted || !brush.valid || !isfinite(brush.speed) ||
-        fabsf(brush.speed) <= Config::BRUSH_ACTIVATION_THRESHOLD) {
+    // GPIO18 is a digital ENABLE, not the brush speed command. The physical
+    // CH3 neutral/off position must drop it immediately; never wait for the
+    // BrushController speed ramp to decay. The ramp remains active for reversals.
+    const bool brushOn = brushEnableRequested(
+        brush, brushPermitted, brushSwitchActive,
+        Config::BRUSH_ACTIVATION_THRESHOLD);
+    if (!brushOn) {
         digitalWrite(Pins::BRUSH_ENABLE, LOW);
         lastBrushOutputActive = false;
     }
@@ -563,9 +567,6 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
     const uint8_t maxCode = dacMaxCodeFromRadio(ch8);
     const uint8_t leftCode = trackSpeedToDacCode(drive.left, maxCode);
     const uint8_t rightCode = trackSpeedToDacCode(drive.right, maxCode);
-    const bool brushOn = brushPermitted && brush.valid &&
-        isfinite(brush.speed) &&
-        fabsf(brush.speed) > Config::BRUSH_ACTIVATION_THRESHOLD;
 
     dacWrite(Pins::TRACK_LEFT_DAC, leftCode);
     dacWrite(Pins::TRACK_RIGHT_DAC, rightCode);
@@ -1258,9 +1259,13 @@ void loop() {
     // Радиоканал CH4 остаётся отдельным входом актуатора, но реле не включает.
     const bool radioDacPermit =
         allCalibratedInputsValid && globalPermit && drive.valid;
+    // CH3 in its calibrated neutral band is an immediate brush OFF command.
+    // Do not derive GPIO18 from the slowly ramped BrushCommand speed.
+    const bool brushSwitchActive = brushInput.valid && isfinite(brushInput.value) &&
+        fabsf(brushInput.value) > Config::BRUSH_ACTIVATION_THRESHOLD;
     const bool directOutputsHealthy =
         updateRadioDacOutputs(drive, brush, snapshot.ch8, radioDacPermit,
-                              brush.valid && brushRadioPermit,
+                              brush.valid && brushRadioPermit, brushSwitchActive,
                               sbusLinkValid, nowMs);
 
     // В стендовом режиме проверка SSR не должна зависеть от выходов гусениц:
