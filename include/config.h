@@ -7,7 +7,7 @@ constexpr char WEB_AP_SSID[] = "Crawler-Setup";
 constexpr uint8_t WEB_AP_CHANNEL = 6;
 constexpr uint8_t WEB_AP_MAX_CLIENTS = 2;
 constexpr uint16_t WEB_HTTP_PORT = 80;
-constexpr char WEB_UI_VERSION[] = "1.7.0";
+constexpr char WEB_UI_VERSION[] = "1.8.0";
 
 constexpr uint32_t SERIAL_BAUD = 115200;
 // Частота вывода диагностической телеметрии в Serial Monitor: 1 раз в секунду.
