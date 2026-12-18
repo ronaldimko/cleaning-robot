@@ -122,7 +122,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   <div class="brand"><div class="brand-mark" aria-hidden="true">Б</div><div class="brand-name">ООО БИД</div></div>
   <div class="brand-rule" aria-hidden="true"></div>
   <div class="product-title"><h1>Гусеничная платформа</h1><p>Обзор <span style="color:var(--blue)">•</span> Калибровка <span style="color:var(--blue)">•</span> Диагностика</p></div>
-  <div class="topbar-spacer"></div><div class="topbar-device"><span class="device-icon">▰</span> Сервисная система ESP32</div><div class="version">WEB v1.9.0</div>
+  <div class="topbar-spacer"></div><div class="topbar-device"><span class="device-icon">▰</span> Сервисная система ESP32</div><div class="version">WEB v1.10.0</div>
 </header>
 <div class="app-layout">
 <nav class="sidebar" aria-label="Основная навигация">
@@ -320,7 +320,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       updateSafetyDiagnostics(data);
 
       el("telemetryTime").textContent =
-        "Обновление ESP32: " + data.updated_ms + " мс от запуска · обновление панели 2 раза/с";
+        "Обновление ESP32: " + data.updated_ms + " мс от запуска · обновление панели 1 раз/с";
     } catch (error) {
       el("telemetryTime").textContent = "Нет актуальной телеметрии: " + error.message;
       el("safetySummary").textContent = "Диагностика недоступна: нет связи с ESP32.";
@@ -567,9 +567,9 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   refreshStatus();
   refreshTelemetry();
   refreshCalibrationState();
-  setInterval(refreshStatus, 5000);
-  setInterval(refreshTelemetry, 500);
-  setInterval(refreshCalibrationState, 2000);
+  setInterval(refreshStatus, 10000);
+  setInterval(refreshTelemetry, 1000);
+  setInterval(refreshCalibrationState, 5000);
 </script>
 </body>
 </html>)HTML";
@@ -1028,6 +1028,11 @@ bool webServerBegin() {
     httpd_config_t serverConfig = HTTPD_DEFAULT_CONFIG();
     serverConfig.server_port = Config::WEB_HTTP_PORT;
     serverConfig.stack_size = 6144;
+    // Не позволять обслуживанию HTTP с высоким приоритетом вытеснять
+    // основной цикл радио/приводов. Ограничиваем сервер ядром 1 и приоритетом 1.
+    serverConfig.task_priority = 1;
+    serverConfig.core_id = 1;
+    serverConfig.max_open_sockets = 4;
     serverConfig.max_uri_handlers = 16;
     serverConfig.lru_purge_enable = true;
     serverConfig.recv_wait_timeout = 2;

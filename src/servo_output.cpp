@@ -70,8 +70,9 @@ void ServoOutput::writePulseUs(uint16_t pulseUs) {
 
 void ServoOutput::update(const RadioChannelReading& channel,
                          bool controlPermitted) {
+    // При потере разрешения не отправлять сервоприводу новую команду.
+    // LEDC продолжает аппаратно удерживать последний PWM — без скачка в центр.
     if (!controlPermitted || !channel.valid) {
-        center();
         return;
     }
 
@@ -79,6 +80,15 @@ void ServoOutput::update(const RadioChannelReading& channel,
         constrain(channel.pulseUs,
                   Config::RADIO_SPEED_LIMIT_MIN_US,
                   Config::RADIO_SPEED_LIMIT_MAX_US));
+
+    // Подавить небольшие дрожания PWM на входе приёмника.
+    if (lastAcceptedInputPulseUs_ != 0 &&
+        abs(static_cast<int>(inputPulse) -
+            static_cast<int>(lastAcceptedInputPulseUs_)) <
+            Config::SERVO_INPUT_DEADBAND_US) {
+        return;
+    }
+    lastAcceptedInputPulseUs_ = inputPulse;
 
     const uint32_t inputSpan =
         Config::RADIO_SPEED_LIMIT_MAX_US - Config::RADIO_SPEED_LIMIT_MIN_US;

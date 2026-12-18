@@ -7,10 +7,12 @@ constexpr char WEB_AP_SSID[] = "Crawler-Setup";
 constexpr uint8_t WEB_AP_CHANNEL = 6;
 constexpr uint8_t WEB_AP_MAX_CLIENTS = 2;
 constexpr uint16_t WEB_HTTP_PORT = 80;
-constexpr char WEB_UI_VERSION[] = "1.9.0";
-// Основной цикл публикует веб-телеметрию не чаще 4 раз в секунду
+constexpr char WEB_UI_VERSION[] = "1.10.0";
+// Основной цикл публикует веб-телеметрию не чаще 1 раза в секунду
 // и только пока подключён хотя бы один клиент веб-панели.
-constexpr uint32_t WEB_TELEMETRY_PUBLISH_INTERVAL_MS = 250;
+constexpr uint32_t WEB_TELEMETRY_PUBLISH_INTERVAL_MS = 1000;
+// Игнорировать колебания входного PWM сервопривода до 8 мкс.
+constexpr uint16_t SERVO_INPUT_DEADBAND_US = 8;
 
 constexpr uint32_t SERIAL_BAUD = 115200;
 // Частота вывода диагностической телеметрии в Serial Monitor: 1 раз в секунду.
@@ -20,14 +22,14 @@ constexpr uint32_t OUTPUT_UPDATE_INTERVAL_MS = 20;
 
 /* Дополнительные входы и выходы радиоуправления. */
 
-// Серво: вход CH7 1000–2000 мкс растягивается до выходного диапазона ~150°.
-// Проверить механику и допустимый диапазон PWM конкретного сервопривода.
+// Серво: вход CH7 1000–2000 мкс преобразуется в безопасный стандартный
+// выходной диапазон 1000–2000 мкс. Не растягивать PWM до механических упоров.
 constexpr uint32_t SERVO_PWM_FREQUENCY_HZ = 50;
 constexpr uint8_t SERVO_PWM_RESOLUTION_BITS = 16;
 constexpr uint8_t SERVO_LEDC_CHANNEL = 4; // CH4/CH5 LEDC свободен; BTS7960 занимает CH6/CH7.
-constexpr uint16_t SERVO_MIN_PULSE_US = 667;
+constexpr uint16_t SERVO_MIN_PULSE_US = 1000;
 constexpr uint16_t SERVO_NEUTRAL_PULSE_US = 1500;
-constexpr uint16_t SERVO_MAX_PULSE_US = 2333;
+constexpr uint16_t SERVO_MAX_PULSE_US = 2000;
 
 // CH8 из SBUS: raw 200..1800 преобразуется в эквивалент 1000..2000 мкс.
 // Регулятор CH8 задаёт верхний предел встроенных DAC гусениц.
