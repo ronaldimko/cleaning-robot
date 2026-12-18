@@ -1252,7 +1252,8 @@ void loop() {
         allCalibratedInputsValid && globalPermit && drive.valid;
     const bool directOutputsHealthy =
         updateRadioDacOutputs(drive, brush, snapshot.ch8, radioDacPermit,
-                              brush.valid && brushRadioPermit,51800
+                              brush.valid && brushRadioPermit,
+                              sbusLinkValid, nowMs);
 
     // В стендовом режиме проверка SSR не должна зависеть от выходов гусениц:
     // это позволяет отдельно проверить релейную плату. Глобальная радиоблокировка
