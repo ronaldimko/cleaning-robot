@@ -926,6 +926,8 @@ void printDiagnostics(const RadioSnapshot& snapshot,
     terminal.print(snapshot.sbusFrameLost ? "YES" : "NO");
     terminal.print(" | CH3_PWM_FAILSAFE=");
     terminal.print(snapshot.ch3ReceiverFailsafe ? "YES" : "NO");
+    terminal.print(" | CH3_PWM_OUT_OF_RANGE=");
+    terminal.print(snapshot.ch3PulseOutOfRange ? "YES" : "NO");
     terminal.print(" | SAFETY=");
 
     switch (safety.state) {

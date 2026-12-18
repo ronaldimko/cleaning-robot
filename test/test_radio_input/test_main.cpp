@@ -35,6 +35,19 @@ void test_mc8re_ch3_failsafe_pulse_is_detected_precisely() {
     TEST_ASSERT_FALSE(RadioFailsafe::isCh3FailsafePulse(1500));
 }
 
+void test_mc8re_ch3_operational_range_is_strict() {
+    TEST_ASSERT_FALSE(RadioFailsafe::isCh3OperatingPulse(0));
+    TEST_ASSERT_FALSE(RadioFailsafe::isCh3OperatingPulse(900));
+    TEST_ASSERT_FALSE(RadioFailsafe::isCh3OperatingPulse(949));
+    TEST_ASSERT_TRUE(RadioFailsafe::isCh3OperatingPulse(950));
+    TEST_ASSERT_TRUE(RadioFailsafe::isCh3OperatingPulse(1000));
+    TEST_ASSERT_TRUE(RadioFailsafe::isCh3OperatingPulse(1500));
+    TEST_ASSERT_TRUE(RadioFailsafe::isCh3OperatingPulse(2000));
+    TEST_ASSERT_TRUE(RadioFailsafe::isCh3OperatingPulse(2050));
+    TEST_ASSERT_FALSE(RadioFailsafe::isCh3OperatingPulse(2051));
+    TEST_ASSERT_FALSE(RadioFailsafe::isCh3OperatingPulse(2120));
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -43,5 +56,6 @@ int main(int, char**) {
     RUN_TEST(test_center_calibration_requires_only_channels_one_to_four);
     RUN_TEST(test_invalid_primary_channel_blocks_center_calibration);
     RUN_TEST(test_mc8re_ch3_failsafe_pulse_is_detected_precisely);
+    RUN_TEST(test_mc8re_ch3_operational_range_is_strict);
     return UNITY_END();
 }

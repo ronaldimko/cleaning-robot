@@ -8,8 +8,15 @@ namespace RadioFailsafe {
 // The narrow window avoids confusing it with a normally trimmed 880 us endpoint.
 constexpr uint16_t CH3_FAILSAFE_MIN_US = 890;
 constexpr uint16_t CH3_FAILSAFE_MAX_US = 910;
+// Accept ordinary CH3 commands only inside its configured working pulse band.
+// Other PWM channels keep the wider 800..2200 us plausibility check.
+constexpr uint16_t CH3_VALID_MIN_US = 950;
+constexpr uint16_t CH3_VALID_MAX_US = 2050;
 inline bool isCh3FailsafePulse(uint16_t pulseUs) {
     return pulseUs >= CH3_FAILSAFE_MIN_US && pulseUs <= CH3_FAILSAFE_MAX_US;
+}
+inline bool isCh3OperatingPulse(uint16_t pulseUs) {
+    return pulseUs >= CH3_VALID_MIN_US && pulseUs <= CH3_VALID_MAX_US;
 }
 } // namespace RadioFailsafe
 
@@ -32,6 +39,8 @@ struct RadioSnapshot {
     bool sbusFrameLost = false;
     // CH3 PWM equals the receiver fixed failsafe value (900 us).
     bool ch3ReceiverFailsafe = false;
+    // Fresh CH3 PWM outside its permitted normal command band.
+    bool ch3PulseOutOfRange = false;
     // MIN/CENTER/MAX калибруются только для CH1–CH4.
     // CH7 считывается как PWM, CH8 декодируется из SBUS; они не калибруются.
     bool calibrationInputsValid() const {
