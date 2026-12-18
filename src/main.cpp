@@ -39,6 +39,8 @@ ActuatorController actuatorController(Config::ACTUATOR_SLEW_PER_SECOND,
                                       Config::ACTUATOR_ACTIVATION_THRESHOLD);
 RadioSafetySupervisor radioSafety(Config::RADIO_ARM_NEUTRAL_THRESHOLD,
                                   Config::RADIO_ARM_NEUTRAL_HOLD_MS);
+BrushRadioSafetyGate brushRadioSafety(Config::RADIO_ARM_NEUTRAL_THRESHOLD,
+                                      Config::RADIO_ARM_NEUTRAL_HOLD_MS);
 RelayController relayController(
     Pins::RELAY_CH1, Pins::RELAY_CH2, Pins::RELAY_CH3,
     Config::RELAY_CH1_ACTIVE_LOW, Config::RELAY_CH2_ACTIVE_LOW,
@@ -1205,6 +1207,11 @@ void loop() {
     // Один потерянный SBUS-кадр не должен защёлкивать блокировку всего управления.
     // Реальную потерю связи определяем по failsafe или отсутствию свежих SBUS-кадров.
     const bool sbusLinkValid = snapshot.ch8.valid && !snapshot.sbusFailsafe;
+    // Persistent frame-loss blocks only the brush. Re-arm this output only
+    // after SBUS is healthy and the CH3 brush switch is held in neutral.
+    const bool brushRadioPermit = brushRadioSafety.update(
+        sbusLinkValid, snapshot.sbusPersistentFrameLoss,
+        brushInput.valid, brushInput.value, nowMs);
 
     // 3. Общее разрешение: валидны все каналы и все органы управления
     // удерживаются в нейтрали заданное время после включения/потери сигнала.
@@ -1224,7 +1231,8 @@ void loop() {
         allCalibratedInputsValid && globalPermit);
     const BrushCommand brush = brushController.update(
         brushInput.value, nowMs,
-        allCalibratedInputsValid && globalPermit && sbusLinkValid);
+        allCalibratedInputsValid && globalPermit && sbusLinkValid &&
+            brushRadioPermit);
 
     // CH4 напрямую задаёт направление и относительную скорость актуатора.
     // Крайние положения должны аппаратно ограничиваться встроенными концевиками актуатора.
@@ -1244,7 +1252,8 @@ void loop() {
         allCalibratedInputsValid && globalPermit && drive.valid;
     const bool directOutputsHealthy =
         updateRadioDacOutputs(drive, brush, snapshot.ch8, radioDacPermit,
-                              brush.valid, sbusLinkValid, nowMs);
+                              brush.valid && brushRadioPermit,
+                              sbusLinkValid, nowMs);
 
     // В стендовом режиме проверка SSR не должна зависеть от выходов гусениц:
     // это позволяет отдельно проверить релейную плату. Глобальная радиоблокировка
