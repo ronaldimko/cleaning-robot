@@ -247,7 +247,9 @@ RadioSnapshot RadioInput::read() {
     // Mark this PWM invalid so every safety consumer rejects it.
     snapshot.ch3ReceiverFailsafe = snapshot.ch3.valid &&
         RadioFailsafe::isCh3FailsafePulse(snapshot.ch3.pulseUs);
-    if (snapshot.ch3ReceiverFailsafe) {
+    snapshot.ch3PulseOutOfRange = snapshot.ch3.valid &&
+        !RadioFailsafe::isCh3OperatingPulse(snapshot.ch3.pulseUs);
+    if (snapshot.ch3ReceiverFailsafe || snapshot.ch3PulseOutOfRange) {
         snapshot.ch3.valid = false;
     }
     snapshot.ch4 = makeReading(pulseWidths[3], lastPulseTimes[3],
