@@ -280,6 +280,7 @@ RadioSnapshot RadioInput::read() {
     // A missing/stale SBUS stream is not treated as confirmed failsafe here.
     const bool freshSbusFrame = sbusHasFrame_ &&
         (nowUs - sbusLastFrameTimeUs_ <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL);
+    snapshot.sbusFrameFresh = freshSbusFrame;
     snapshot.sbusFailsafe = freshSbusFrame && sbusFailsafe_;
     snapshot.sbusFrameLost = freshSbusFrame && sbusFrameLost_;
     snapshot.sbusPersistentFrameLoss =
