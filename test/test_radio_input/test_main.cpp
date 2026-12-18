@@ -25,6 +25,16 @@ void test_invalid_primary_channel_blocks_center_calibration() {
     TEST_ASSERT_FALSE(snapshot.calibrationInputsValid());
 }
 
+void test_mc8re_ch3_failsafe_pulse_is_detected_precisely() {
+    TEST_ASSERT_TRUE(RadioFailsafe::isCh3FailsafePulse(900));
+    TEST_ASSERT_TRUE(RadioFailsafe::isCh3FailsafePulse(890));
+    TEST_ASSERT_TRUE(RadioFailsafe::isCh3FailsafePulse(910));
+    TEST_ASSERT_FALSE(RadioFailsafe::isCh3FailsafePulse(880));
+    TEST_ASSERT_FALSE(RadioFailsafe::isCh3FailsafePulse(920));
+    TEST_ASSERT_FALSE(RadioFailsafe::isCh3FailsafePulse(1000));
+    TEST_ASSERT_FALSE(RadioFailsafe::isCh3FailsafePulse(1500));
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -32,5 +42,6 @@ int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_center_calibration_requires_only_channels_one_to_four);
     RUN_TEST(test_invalid_primary_channel_blocks_center_calibration);
+    RUN_TEST(test_mc8re_ch3_failsafe_pulse_is_detected_precisely);
     return UNITY_END();
 }
