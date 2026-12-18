@@ -243,7 +243,7 @@ RadioSnapshot RadioInput::read() {
                                hasPulses[1], nowUs);
     snapshot.ch3 = makeReading(pulseWidths[2], lastPulseTimes[2],
                                hasPulses[2], nowUs);
-    snapshot.ch4 = makeReading(pulseWidths[3], lastPulseTimes[3],
+    // MC8RE-V2 factory RF-loss fallback: physical CH3 outputs 900 us.$1    // Mark this PWM invalid so every safety consumer rejects it.$1    snapshot.ch3ReceiverFailsafe = snapshot.ch3.valid &&$1        RadioFailsafe::isCh3FailsafePulse(snapshot.ch3.pulseUs);$1    if (snapshot.ch3ReceiverFailsafe) {$1        snapshot.ch3.valid = false;$1    }$1    snapshot.ch4 = makeReading(pulseWidths[3], lastPulseTimes[3],
                                hasPulses[3], nowUs);
     snapshot.ch7 = makeReading(pulseWidths[4], lastPulseTimes[4],
                                hasPulses[4], nowUs);
