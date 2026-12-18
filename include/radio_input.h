@@ -18,6 +18,8 @@ struct RadioSnapshot {
     RadioChannelReading ch8;
     // True only while fresh SBUS frames explicitly carry the failsafe flag.
     bool sbusFailsafe = false;
+    // True while the latest fresh SBUS frame reports one or more lost frames.
+    bool sbusFrameLost = false;
     // MIN/CENTER/MAX калибруются только для CH1–CH4.
     // CH7 считывается как PWM, CH8 декодируется из SBUS; они не калибруются.
     bool calibrationInputsValid() const {
@@ -47,6 +49,7 @@ private:
     bool sbusHasFrame_ = false;
     bool sbusRxInverted_ = true;
     bool sbusFailsafe_ = true;
+    bool sbusFrameLost_ = true;
 
     void pollSbus();
 };
