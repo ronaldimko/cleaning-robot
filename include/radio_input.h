@@ -35,6 +35,8 @@ struct RadioSnapshot {
     RadioChannelReading ch8;
     // True only while fresh SBUS frames explicitly carry the failsafe flag.
     bool sbusFailsafe = false;
+    // Indicates that the SBUS stream delivered a recent, correctly decoded frame.
+    bool sbusFrameFresh = false;
     // True while the latest fresh SBUS frame reports one or more lost frames.
     bool sbusFrameLost = false;
     // True after three consecutive fresh SBUS frames report frame loss.
