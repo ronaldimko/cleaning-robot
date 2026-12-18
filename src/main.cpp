@@ -547,6 +547,14 @@ bool updateRadioDacOutputs(const DriveCommand& drive,
         return true;
     }
 
+    // Brush safety is not rate-limited with the DAC updates: on an interlock,
+    // stale command, or neutral switch position, drop GPIO18 immediately.
+    if (!brushPermitted || !brush.valid || !isfinite(brush.speed) ||
+        fabsf(brush.speed) <= Config::BRUSH_ACTIVATION_THRESHOLD) {
+        digitalWrite(Pins::BRUSH_ENABLE, LOW);
+        lastBrushOutputActive = false;
+    }
+
     if (nowMs - lastOutputUpdateMs < Config::OUTPUT_UPDATE_INTERVAL_MS) {
         return true;
     }
