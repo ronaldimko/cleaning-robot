@@ -191,7 +191,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       <article class="diagnostic-card"><div class="diagnostic-title">SSR3 · GPIO13</div><div class="diagnostic-subtitle">Команда реверса щётки</div><div class="diagnostic-value" id="ssr3value">—</div><span class="diag-state" id="ssr3state">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">ESP32 DAC · левая гусеница</div><div class="diagnostic-subtitle">GPIO25 · 0–3,3 В</div><div class="diagnostic-value" id="dacLeftCode">—</div><div class="dac-meter"><span id="dacLeftMeter"></span></div><span class="diag-state" id="dacLeftState">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">ESP32 DAC · правая гусеница</div><div class="diagnostic-subtitle">GPIO26 · 0–3,3 В</div><div class="diagnostic-value" id="dacRightCode">—</div><div class="dac-meter"><span id="dacRightMeter"></span></div><span class="diag-state" id="dacRightState">Нет данных</span></article>
-      <article class="diagnostic-card"><div class="diagnostic-title">Щётка · GPIO18</div><div class="diagnostic-subtitle">Цифровой сигнал HIGH/LOW</div><div class="diagnostic-value" id="brushOutputValue">—</div><span class="diag-state" id="brushOutputState">Нет данных</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">Щётка · GPIO18</div><div class="diagnostic-subtitle">Команда выхода и фактическое чтение GPIO</div><div class="diagnostic-value" id="brushOutputValue">—</div><span class="diag-state" id="brushOutputState">Нет данных</span><span class="diag-state" id="brushRfInfo">Ожидание статуса приёмника</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">Разрешение SSR1–SSR3</div><div class="diagnostic-subtitle">Общая программная блокировка</div><div class="diagnostic-value" id="relayPermitValue">—</div><span class="diag-state" id="relayPermitState">Нет данных</span></article>
     </div>
     <div class="safety-diagnostics">
@@ -270,11 +270,16 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
         const state = el(prefix + "state");
         if (!state) return;
 
-        el(prefix + "pulse").textContent = channel.signal_valid ? channel.pulse_us + " мкс" : "—";
+        // Показываем последнюю измеренную ширину даже у невалидного сигнала:
+        // именно 900/1500 мкс CH3 нужны для диагностики аппаратного FailSafe.
+        el(prefix + "pulse").textContent = channel.pulse_us > 0
+          ? channel.pulse_us + " мкс" : "нет импульсов";
         el(prefix + "age").textContent = channel.age_ms + " мс";
 
         if (!channel.signal_valid) {
-          state.textContent = "Нет сигнала";
+          state.textContent = channel.id === 3 && data.radio_link.ch3_failsafe_900us
+            ? "FAILSAFE 900 мкс"
+            : (channel.pulse_us > 0 ? "Импульс вне допуска" : "Нет сигнала");
           state.className = "pill bad";
         } else {
           state.textContent = "Сигнал OK";
@@ -353,7 +358,27 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
     updateDacDiagnostic("Left", { ready: data.outputs.ready, code: data.outputs.left_code });
     updateDacDiagnostic("Right", { ready: data.outputs.ready, code: data.outputs.right_code });
     setDiagnosticState("brushOutputValue", "brushOutputState", data.outputs.brush_high,
-      "GPIO18 HIGH · щётка включена", "GPIO18 LOW · щётка выключена");
+      "Команда GPIO18: HIGH", "Команда GPIO18: LOW");
+    const pinReadbackHigh = data.outputs.gpio18_readback_high;
+    const outputState = el("brushOutputState");
+    outputState.textContent = "Команда " + (data.outputs.brush_high ? "HIGH" : "LOW") +
+      " · чтение GPIO18 " + (pinReadbackHigh ? "HIGH" : "LOW");
+    outputState.className = "diag-state " +
+      (data.outputs.brush_high === pinReadbackHigh ? (pinReadbackHigh ? "ok" : "") : "bad");
+
+    const ch3 = data.channels.find(channel => channel.id === 3);
+    const radio = data.radio_link;
+    const ch3Pulse = ch3 && ch3.pulse_us > 0 ? ch3.pulse_us + " мкс" : "нет импульсов";
+    const sbusState = !radio.sbus_fresh ? "SBUS: НЕТ КАДРОВ"
+      : radio.sbus_failsafe ? "SBUS: FAILSAFE"
+      : radio.sbus_loss_persistent ? "SBUS: ПОТЕРЯ КАДРОВ"
+      : radio.sbus_frame_lost ? "SBUS: FRAME LOST"
+      : "SBUS: OK";
+    const rfText = "CH3 " + ch3Pulse + " · " + sbusState +
+      " · допуск щётки " + (radio.brush_permitted ? "ДА" : "НЕТ");
+    el("brushRfInfo").textContent = rfText;
+    el("brushRfInfo").className = "diag-state " +
+      (radio.brush_permitted ? "ok" : "bad");
 
     el("relayPermitValue").textContent = data.relays.permitted ? "РАЗРЕШЕНО" : "ЗАБЛОКИРОВАНО";
     const permitState = el("relayPermitState");
@@ -388,6 +413,13 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       reasons.push("Обнаружена потеря радиосигнала. После восстановления подтвердите нейтраль.");
     }
     if (!data.outputs.ready) reasons.push("Прямые выходы ESP32 не инициализированы.");
+    if (!data.radio_link.sbus_fresh) reasons.push("Нет свежих SBUS-кадров от приёмника.");
+    if (data.radio_link.sbus_failsafe) reasons.push("SBUS сообщает FAILSAFE.");
+    if (data.radio_link.sbus_loss_persistent) reasons.push("Подтверждена устойчивая потеря SBUS-кадров.");
+    if (data.radio_link.ch3_failsafe_900us) reasons.push("На CH3 обнаружен аппаратный FailSafe 900 мкс.");
+    if (data.outputs.brush_high !== data.outputs.gpio18_readback_high) {
+      reasons.push("Несовпадение команды GPIO18 и чтения уровня самого вывода ESP32.");
+    }
     const summary = el("safetySummary");
     const list = el("safetyReasons");
     if (data.armed) {
@@ -552,7 +584,7 @@ esp_err_t telemetryHandler(httpd_req_t* request) {
         }
     }
 
-    char json[2048];
+    char json[2560];
     const int written = snprintf(
         json, sizeof(json),
         "{\"ok\":true,\"available\":%s,\"updated_ms\":%lu,"
@@ -566,9 +598,12 @@ esp_err_t telemetryHandler(httpd_req_t* request) {
         "{\"id\":7,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s},"
         "{\"id\":8,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s}],"
         "\"speed_limit_percent\":%u,"
-        "\"outputs\":{\"ready\":%s,\"left_code\":%u,\"right_code\":%u,\"brush_high\":%s},"
+        "\"outputs\":{\"ready\":%s,\"left_code\":%u,\"right_code\":%u,\"brush_high\":%s,\"gpio18_readback_high\":%s},"
         "\"relays\":{\"ssr1\":%s,\"ssr2\":%s,\"ssr3\":%s,\"permitted\":%s},"
-        "\"radio_state\":%u,\"radio_neutral\":%s}",
+        "\"radio_state\":%u,\"radio_neutral\":%s,"
+        "\"radio_link\":{\"sbus_fresh\":%s,\"sbus_failsafe\":%s,\"sbus_frame_lost\":%s,"
+        "\"sbus_loss_persistent\":%s,\"ch3_failsafe_900us\":%s,\"brush_permitted\":%s,"
+        "\"brush_command_valid\":%s,\"brush_command_speed\":%.3f}}",
 
         available ? "true" : "false",
         static_cast<unsigned long>(snapshot.updatedAtMs),
@@ -606,12 +641,21 @@ esp_err_t telemetryHandler(httpd_req_t* request) {
         static_cast<unsigned int>(snapshot.leftDacCode),
         static_cast<unsigned int>(snapshot.rightDacCode),
         snapshot.brushOutputActive ? "true" : "false",
+        snapshot.gpio18ReadbackHigh ? "true" : "false",
         snapshot.relaySsr1 ? "true" : "false",
         snapshot.relaySsr2 ? "true" : "false",
         snapshot.relaySsr3 ? "true" : "false",
         snapshot.relayOutputsPermitted ? "true" : "false",
         static_cast<unsigned int>(snapshot.radioSafetyState),
-        snapshot.radioNeutral ? "true" : "false");
+        snapshot.radioNeutral ? "true" : "false",
+        snapshot.sbusFrameFresh ? "true" : "false",
+        snapshot.sbusFailsafe ? "true" : "false",
+        snapshot.sbusFrameLost ? "true" : "false",
+        snapshot.sbusPersistentFrameLoss ? "true" : "false",
+        snapshot.ch3ReceiverFailsafe ? "true" : "false",
+        snapshot.brushRadioPermitted ? "true" : "false",
+        snapshot.brushCommandValid ? "true" : "false",
+        static_cast<double>(snapshot.brushCommandSpeed));
 
     if (written <= 0 || written >= static_cast<int>(sizeof(json))) {
         httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Telemetry serialization failed");
