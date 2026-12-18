@@ -55,6 +55,15 @@ struct WebTelemetrySnapshot {
     bool allChannelsValid = false;
     bool armed = false;
     bool radioNeutral = false;
+    bool sbusFrameFresh = false;
+    bool sbusFailsafe = false;
+    bool sbusFrameLost = false;
+    bool sbusPersistentFrameLoss = false;
+    bool ch3ReceiverFailsafe = false;
+    bool brushRadioPermitted = false;
+    bool brushCommandValid = false;
+    float brushCommandSpeed = 0.0f;
+    bool gpio18ReadbackHigh = false;
     bool relaySsr1 = false;
     bool relaySsr2 = false;
     bool relaySsr3 = false;
