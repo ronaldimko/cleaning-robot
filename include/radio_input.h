@@ -3,6 +3,16 @@
 #include <stdint.h>
 #include "sbus_protocol.h"
 
+namespace RadioFailsafe {
+// MC8RE-V2 factory failsafe sends 900 us on PWM CH3.
+// The narrow window avoids confusing it with a normally trimmed 880 us endpoint.
+constexpr uint16_t CH3_FAILSAFE_MIN_US = 890;
+constexpr uint16_t CH3_FAILSAFE_MAX_US = 910;
+inline bool isCh3FailsafePulse(uint16_t pulseUs) {
+    return pulseUs >= CH3_FAILSAFE_MIN_US && pulseUs <= CH3_FAILSAFE_MAX_US;
+}
+} // namespace RadioFailsafe
+
 struct RadioChannelReading {
     uint16_t pulseUs = 0;
     uint32_t ageMs = 0;
@@ -20,6 +30,8 @@ struct RadioSnapshot {
     bool sbusFailsafe = false;
     // True while the latest fresh SBUS frame reports one or more lost frames.
     bool sbusFrameLost = false;
+    // CH3 PWM equals the receiver fixed failsafe value (900 us).
+    bool ch3ReceiverFailsafe = false;
     // MIN/CENTER/MAX калибруются только для CH1–CH4.
     // CH7 считывается как PWM, CH8 декодируется из SBUS; они не калибруются.
     bool calibrationInputsValid() const {
