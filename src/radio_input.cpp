@@ -154,6 +154,7 @@ void RadioInput::begin() {
     sbusChannel8Raw_ = 0;
     sbusHasFrame_ = false;
     sbusFailsafe_ = true;
+    sbusFrameLost_ = true;
 
     begun_ = true;
 }
@@ -202,6 +203,7 @@ void RadioInput::pollSbus() {
         if (decodeSbusFrame(sbusBuffer_, decoded)) {
             sbusChannel8Raw_ = decoded.channels[7];
             sbusFailsafe_ = decoded.failsafe;
+            sbusFrameLost_ = decoded.frameLost;
             sbusLastFrameTimeUs_ = nowUs;
             sbusHasFrame_ = true;
         }
@@ -259,14 +261,16 @@ RadioSnapshot RadioInput::read() {
 
         const bool fresh =
             ageUs <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL;
-        ch8.valid = fresh && rawInRange && !sbusFailsafe_;
+        ch8.valid = fresh && rawInRange && !sbusFailsafe_ && !sbusFrameLost_;
     }
     snapshot.ch8 = ch8;
 
     // Expose the receiver's explicit failsafe flag independently of CH8 validity.
     // A missing/stale SBUS stream is not treated as confirmed failsafe here.
-    snapshot.sbusFailsafe = sbusHasFrame_ && sbusFailsafe_ &&
+    const bool freshSbusFrame = sbusHasFrame_ &&
         (nowUs - sbusLastFrameTimeUs_ <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL);
+    snapshot.sbusFailsafe = freshSbusFrame && sbusFailsafe_;
+    snapshot.sbusFrameLost = freshSbusFrame && sbusFrameLost_;
 
     // CH7 передаётся на ServoOutput и веб-диагностику; CH8 ограничивает напряжение DAC гусениц.
     snapshot.allChannelsValid = snapshot.calibrationInputsValid();
