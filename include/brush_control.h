@@ -25,6 +25,13 @@ struct BrushCommand {
           state(stateValue), valid(validValue) {}
 };
 
+// GPIO18 is a digital enable: neutral CH3 must switch it off immediately,
+// regardless of any residual software speed remaining during ramp-down.
+bool brushEnableRequested(const BrushCommand& command,
+                          bool radioPermitted,
+                          bool switchActive,
+                          float activationThreshold);
+
 class BrushController {
 public:
     explicit BrushController(float slewPerSecond = 0.8f,
