@@ -1187,8 +1187,7 @@ void loop() {
         steering.valid && throttle.valid && brushInput.valid && actuatorInput.valid;
     // PWM приёмника может оставаться правдоподобным после потери RF-связи.
     // Требуем свежий SBUS CH8 без failsafe, чтобы fail-safe PWM CH3 не включил щётку.
-    const bool sbusLinkValid = snapshot.ch8.valid &&
-        !snapshot.sbusFailsafe && !snapshot.sbusFrameLost;
+    const bool sbusLinkValid = snapshot.ch8.valid && !snapshot.sbusFailsafe && !snapshot.sbusFrameLost;
 
     // 3. Общее разрешение: валидны все каналы и все органы управления
     // удерживаются в нейтрали заданное время после включения/потери сигнала.
