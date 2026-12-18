@@ -122,7 +122,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   <div class="brand"><div class="brand-mark" aria-hidden="true">Б</div><div class="brand-name">ООО БИД</div></div>
   <div class="brand-rule" aria-hidden="true"></div>
   <div class="product-title"><h1>Гусеничная платформа</h1><p>Обзор <span style="color:var(--blue)">•</span> Калибровка <span style="color:var(--blue)">•</span> Диагностика</p></div>
-  <div class="topbar-spacer"></div><div class="topbar-device"><span class="device-icon">▰</span> Сервисная система ESP32</div><div class="version">WEB v1.7.0</div>
+  <div class="topbar-spacer"></div><div class="topbar-device"><span class="device-icon">▰</span> Сервисная система ESP32</div><div class="version">WEB v1.9.0</div>
 </header>
 <div class="app-layout">
 <nav class="sidebar" aria-label="Основная навигация">
@@ -192,6 +192,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       <article class="diagnostic-card"><div class="diagnostic-title">ESP32 DAC · левая гусеница</div><div class="diagnostic-subtitle">GPIO25 · 0–3,3 В</div><div class="diagnostic-value" id="dacLeftCode">—</div><div class="dac-meter"><span id="dacLeftMeter"></span></div><span class="diag-state" id="dacLeftState">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">ESP32 DAC · правая гусеница</div><div class="diagnostic-subtitle">GPIO26 · 0–3,3 В</div><div class="diagnostic-value" id="dacRightCode">—</div><div class="dac-meter"><span id="dacRightMeter"></span></div><span class="diag-state" id="dacRightState">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">Щётка · GPIO18</div><div class="diagnostic-subtitle">Команда выхода и фактическое чтение GPIO</div><div class="diagnostic-value" id="brushOutputValue">—</div><span class="diag-state" id="brushOutputState">Нет данных</span><span class="diag-state" id="brushRfInfo">Ожидание статуса приёмника</span></article>
+      <article class="diagnostic-card"><div class="diagnostic-title">Сервопривод · GPIO4</div><div class="diagnostic-subtitle">Фактическая команда PWM и разрешение радиосвязи</div><div class="diagnostic-value" id="servoOutputValue">—</div><span class="diag-state" id="servoOutputState">Нет данных</span></article>
       <article class="diagnostic-card"><div class="diagnostic-title">Разрешение SSR1–SSR3</div><div class="diagnostic-subtitle">Общая программная блокировка</div><div class="diagnostic-value" id="relayPermitValue">—</div><span class="diag-state" id="relayPermitState">Нет данных</span></article>
     </div>
     <div class="safety-diagnostics">
@@ -218,6 +219,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   const el = (id) => document.getElementById(id);
   // Исторический результат от предыдущего открытия страницы не выдаём за новую ошибку.
   let calibrationCommandRequestedInPage = false;
+  let telemetryRefreshInFlight = false;
 
   function formatUptime(ms) {
     const total = Math.floor(ms / 1000);
@@ -232,6 +234,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   }
 
   async function refreshStatus() {
+    if (document.hidden) return;
     try {
       const response = await fetch("/api/status", { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
@@ -255,6 +258,8 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   }
 
   async function refreshTelemetry() {
+    if (document.hidden || telemetryRefreshInFlight) return;
+    telemetryRefreshInFlight = true;
     try {
       const response = await fetch("/api/telemetry", { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
@@ -282,7 +287,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
             : (channel.pulse_us > 0 ? "Импульс вне допуска" : "Нет сигнала");
           state.className = "pill bad";
         } else {
-          state.textContent = "Сигнал OK";
+          state.textContent = "PWM OK";
           state.className = "pill ok";
         }
 
@@ -315,7 +320,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       updateSafetyDiagnostics(data);
 
       el("telemetryTime").textContent =
-        "Обновление ESP32: " + data.updated_ms + " мс от запуска · обновление панели 4 раза/с";
+        "Обновление ESP32: " + data.updated_ms + " мс от запуска · обновление панели 2 раза/с";
     } catch (error) {
       el("telemetryTime").textContent = "Нет актуальной телеметрии: " + error.message;
       el("safetySummary").textContent = "Диагностика недоступна: нет связи с ESP32.";
@@ -327,6 +332,8 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
           state.className = "pill bad";
         }
       }
+    } finally {
+      telemetryRefreshInFlight = false;
     }
   }
 
@@ -365,6 +372,15 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
       " · чтение GPIO18 " + (pinReadbackHigh ? "HIGH" : "LOW");
     outputState.className = "diag-state " +
       (data.outputs.brush_high === pinReadbackHigh ? (pinReadbackHigh ? "ok" : "") : "bad");
+
+    const servo = data.servo_output;
+    el("servoOutputValue").textContent =
+      servo.pulse_us > 0 ? servo.pulse_us + " мкс" : "Нет выхода";
+    const servoState = el("servoOutputState");
+    servoState.textContent = servo.radio_permitted
+      ? "Радиоканал разрешён"
+      : "Центрирование · RF блокировка";
+    servoState.className = "diag-state " + (servo.radio_permitted ? "ok" : "bad");
 
     const ch3 = data.channels.find(channel => channel.id === 3);
     const radio = data.radio_link;
@@ -486,6 +502,7 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   }
 
   async function refreshCalibrationState() {
+    if (document.hidden) return;
     try {
       const response = await fetch("/api/calibration/state", { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
@@ -550,9 +567,9 @@ footer{padding:4px 6px 13px;color:#6686a1;text-align:center;font-size:10px}
   refreshStatus();
   refreshTelemetry();
   refreshCalibrationState();
-  setInterval(refreshStatus, 2000);
-  setInterval(refreshTelemetry, 250);
-  setInterval(refreshCalibrationState, 700);
+  setInterval(refreshStatus, 5000);
+  setInterval(refreshTelemetry, 500);
+  setInterval(refreshCalibrationState, 2000);
 </script>
 </body>
 </html>)HTML";
@@ -599,6 +616,7 @@ esp_err_t telemetryHandler(httpd_req_t* request) {
         "{\"id\":8,\"pulse_us\":%u,\"age_ms\":%lu,\"signal_valid\":%s,\"calibrated_valid\":%s,\"value\":%s}],"
         "\"speed_limit_percent\":%u,"
         "\"outputs\":{\"ready\":%s,\"left_code\":%u,\"right_code\":%u,\"brush_high\":%s,\"gpio18_readback_high\":%s},"
+        "\"servo_output\":{\"pulse_us\":%u,\"radio_permitted\":%s},"
         "\"relays\":{\"ssr1\":%s,\"ssr2\":%s,\"ssr3\":%s,\"permitted\":%s},"
         "\"radio_state\":%u,\"radio_neutral\":%s,"
         "\"radio_link\":{\"sbus_fresh\":%s,\"sbus_failsafe\":%s,\"sbus_frame_lost\":%s,"
@@ -642,6 +660,8 @@ esp_err_t telemetryHandler(httpd_req_t* request) {
         static_cast<unsigned int>(snapshot.rightDacCode),
         snapshot.brushOutputActive ? "true" : "false",
         snapshot.gpio18ReadbackHigh ? "true" : "false",
+        static_cast<unsigned int>(snapshot.servoOutputPulseUs),
+        snapshot.servoRadioPermitted ? "true" : "false",
         snapshot.relaySsr1 ? "true" : "false",
         snapshot.relaySsr2 ? "true" : "false",
         snapshot.relaySsr3 ? "true" : "false",
@@ -924,6 +944,10 @@ void webServerUpdateTelemetry(const WebTelemetrySnapshot& snapshot) {
     latestTelemetry = snapshot;
     telemetryAvailable = true;
     portEXIT_CRITICAL(&telemetryMux);
+}
+
+bool webServerHasClients() {
+    return httpServer != nullptr && WiFi.softAPgetStationNum() > 0;
 }
 
 bool webServerTakeCalibrationCommand(WebCalibrationCommand& command) {

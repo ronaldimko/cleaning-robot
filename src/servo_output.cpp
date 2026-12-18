@@ -47,6 +47,11 @@ void ServoOutput::writePulseUs(uint16_t pulseUs) {
         constrain(pulseUs,
                   Config::SERVO_MIN_PULSE_US,
                   Config::SERVO_MAX_PULSE_US));
+    // LEDC генерирует PWM аппаратно. Не переписываем регистр на каждом проходе
+    // loop(): обновляем его только при фактическом изменении команды.
+    if (currentPulseUs_ == boundedPulse) {
+        return;
+    }
     currentPulseUs_ = boundedPulse;
 
     constexpr uint32_t DUTY_RANGE =

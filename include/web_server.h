@@ -64,6 +64,8 @@ struct WebTelemetrySnapshot {
     bool brushCommandValid = false;
     float brushCommandSpeed = 0.0f;
     bool gpio18ReadbackHigh = false;
+    uint16_t servoOutputPulseUs = 0;
+    bool servoRadioPermitted = false;
     bool relaySsr1 = false;
     bool relaySsr2 = false;
     bool relaySsr3 = false;
@@ -72,6 +74,7 @@ struct WebTelemetrySnapshot {
 
 void webServerDisable();
 bool webServerBegin();
+bool webServerHasClients();
 void webServerUpdateTelemetry(const WebTelemetrySnapshot& snapshot);
 
 // HTTP-обработчики только ставят запрос в очередь. Изменения RadioCalibration

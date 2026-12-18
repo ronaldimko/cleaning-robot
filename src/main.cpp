@@ -55,6 +55,8 @@ bool lastBrushOutputActive = false;
 uint32_t lastDiagnosticMs = 0;
 uint32_t lastRangeNoticeMs = 0;
 uint32_t lastWebTelemetryMs = 0;
+uint32_t lastWebClientCheckMs = 0;
+bool webClientConnected = false;
 bool calibrationChangesPending = false;
 bool webServiceEnabled = false;
 uint32_t systemStartupMs = 0;
@@ -1192,12 +1194,21 @@ void loop() {
     // HTTP-обработчики только ставят команды в очередь; выполнение — здесь, в основном цикле.
     processWebCalibrationCommands();
 
-    // 1. Обслужить команды пользователя и получить свежие PWM-импульсы.
+    // 1. Получить радиосигналы и сразу проверить наличие самой радиосвязи.
     pollSerialCommands();
     const RadioSnapshot snapshot = radioInput.read();
-    // CH7 PWM на GPIO36 управляет сервоприводом независимо от ARM гусениц.
-    // При потере/некорректном импульсе ServoOutput возвращает его в центр.
-    servoOutput.update(snapshot.ch7, true);
+    const uint32_t nowMs = millis();
+    const bool sbusLinkValid = snapshot.sbusFrameFresh &&
+                               snapshot.ch8.valid && !snapshot.sbusFailsafe;
+    // PWM CH7 может сохранять последнее значение после выключения передатчика.
+    // Поэтому одного валидного импульса CH7 недостаточно: требуется исправный SBUS,
+    // отсутствие устойчивой потери кадров и отсутствие PWM FailSafe CH3.
+    const bool servoRadioPermit =
+        sbusLinkValid &&
+        !snapshot.sbusPersistentFrameLoss &&
+        !snapshot.ch3ReceiverFailsafe &&
+        !snapshot.ch3PulseOutOfRange;
+    servoOutput.update(snapshot.ch7, servoRadioPermit);
     radioCalibration.updateRangeCapture(snapshot);
 
     // 2. Перевести логические CH1/CH2 в команды [-1; +1].
@@ -1208,7 +1219,6 @@ void loop() {
     const CalibratedChannel brushInput = radioCalibration.normalize(2, snapshot.ch3);
     const CalibratedChannel actuatorInput = radioCalibration.normalize(3, snapshot.ch4);
 
-    const uint32_t nowMs = millis();
     const bool allCalibratedInputsValid =
         snapshot.allChannelsValid &&
         steering.valid && throttle.valid && brushInput.valid && actuatorInput.valid;
@@ -1216,7 +1226,6 @@ void loop() {
     // Требуем свежий SBUS CH8 без failsafe, чтобы fail-safe PWM CH3 не включил щётку.
     // Один потерянный SBUS-кадр не должен защёлкивать блокировку всего управления.
     // Реальную потерю связи определяем по failsafe или отсутствию свежих SBUS-кадров.
-    const bool sbusLinkValid = snapshot.ch8.valid && !snapshot.sbusFailsafe;
     // A single SBUS frameLost is enough to stop the brush immediately.
     // PWM CH3 may retain its last active value after RF loss, so do not wait
     // for three consecutive lost frames before dropping GPIO18.
@@ -1292,7 +1301,14 @@ void loop() {
 
     // Телеметрия публикуется после расчёта выходов, чтобы веб-диагностика
     // показывала фактические команды последнего цикла управления.
-    if (webServiceEnabled && nowMs - lastWebTelemetryMs >= 50U) {
+    if (webServiceEnabled && nowMs - lastWebClientCheckMs >= 1000U) {
+        lastWebClientCheckMs = nowMs;
+        webClientConnected = webServerHasClients();
+    }
+    // Не собирать и не копировать веб-телеметрию, пока к точке доступа
+    // никто не подключён. Для панели достаточно 4 обновлений в секунду.
+    if (webServiceEnabled && webClientConnected &&
+        nowMs - lastWebTelemetryMs >= Config::WEB_TELEMETRY_PUBLISH_INTERVAL_MS) {
         lastWebTelemetryMs = nowMs;
 
         const RadioChannelReading* rawChannels[4] = {
@@ -1374,6 +1390,8 @@ void loop() {
         webSnapshot.brushCommandValid = brush.valid;
         webSnapshot.brushCommandSpeed = brush.valid ? brush.speed : 0.0f;
         webSnapshot.gpio18ReadbackHigh = digitalRead(Pins::BRUSH_ENABLE) == HIGH;
+        webSnapshot.servoOutputPulseUs = servoOutput.currentPulseUs();
+        webSnapshot.servoRadioPermitted = servoRadioPermit;
 
         webServerUpdateTelemetry(webSnapshot);
     }

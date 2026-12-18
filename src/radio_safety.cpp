@@ -114,12 +114,12 @@ BrushRadioSafetyGate::BrushRadioSafetyGate(float neutralThreshold,
 }
 
 bool BrushRadioSafetyGate::update(bool sbusLinkValid,
-                                  bool sbusFrameLost,
+                                  bool persistentSbusFrameLoss,
                                   bool brushInputValid,
                                   float brushInput,
                                   uint32_t nowMs) {
     const bool inputsUsable =
-        sbusLinkValid && !sbusFrameLost && brushInputValid &&
+        sbusLinkValid && !persistentSbusFrameLoss && brushInputValid &&
         isfinite(brushInput) && brushInput >= -1.0f && brushInput <= 1.0f;
 
     if (!inputsUsable) {
