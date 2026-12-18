@@ -1357,6 +1357,16 @@ void loop() {
         webSnapshot.leftDacCode = lastLeftDacCode;
         webSnapshot.rightDacCode = lastRightDacCode;
         webSnapshot.brushOutputActive = lastBrushOutputActive;
+        // Diagnostic truth from the input decoder and the physical GPIO output latch.
+        webSnapshot.sbusFrameFresh = snapshot.sbusFrameFresh;
+        webSnapshot.sbusFailsafe = snapshot.sbusFailsafe;
+        webSnapshot.sbusFrameLost = snapshot.sbusFrameLost;
+        webSnapshot.sbusPersistentFrameLoss = snapshot.sbusPersistentFrameLoss;
+        webSnapshot.ch3ReceiverFailsafe = snapshot.ch3ReceiverFailsafe;
+        webSnapshot.brushRadioPermitted = brushRadioPermit;
+        webSnapshot.brushCommandValid = brush.valid;
+        webSnapshot.brushCommandSpeed = brush.valid ? brush.speed : 0.0f;
+        webSnapshot.gpio18ReadbackHigh = digitalRead(Pins::BRUSH_ENABLE) == HIGH;
 
         webServerUpdateTelemetry(webSnapshot);
     }
