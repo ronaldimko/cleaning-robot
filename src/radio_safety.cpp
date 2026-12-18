@@ -102,3 +102,62 @@ void RadioSafetySupervisor::reset() {
 bool RadioSafetySupervisor::isArmed() const {
     return state_ == RadioSafetyState::ARMED;
 }
+
+BrushRadioSafetyGate::BrushRadioSafetyGate(float neutralThreshold,
+                                           uint32_t neutralHoldMs)
+    : neutralThreshold_(neutralThreshold),
+      neutralHoldMs_(neutralHoldMs) {
+    if (!isfinite(neutralThreshold_) ||
+        neutralThreshold_ < 0.0f || neutralThreshold_ >= 1.0f) {
+        neutralThreshold_ = 0.08f;
+    }
+}
+
+bool BrushRadioSafetyGate::update(bool sbusLinkValid,
+                                  bool persistentSbusFrameLoss,
+                                  bool brushInputValid,
+                                  float brushInput,
+                                  uint32_t nowMs) {
+    const bool inputsUsable =
+        sbusLinkValid && !persistentSbusFrameLoss && brushInputValid &&
+        isfinite(brushInput) && brushInput >= -1.0f && brushInput <= 1.0f;
+
+    if (!inputsUsable) {
+        inhibited_ = true;
+        neutralTimerActive_ = false;
+        return false;
+    }
+
+    if (!inhibited_) {
+        return true;
+    }
+
+    // Never re-enable a brush while the switch is still commanding motion.
+    if (fabsf(brushInput) > neutralThreshold_) {
+        neutralTimerActive_ = false;
+        return false;
+    }
+
+    if (!neutralTimerActive_) {
+        neutralTimerActive_ = true;
+        neutralSinceMs_ = nowMs;
+    }
+
+    if (nowMs - neutralSinceMs_ < neutralHoldMs_) {
+        return false;
+    }
+
+    inhibited_ = false;
+    neutralTimerActive_ = false;
+    return true;
+}
+
+void BrushRadioSafetyGate::reset() {
+    inhibited_ = true;
+    neutralTimerActive_ = false;
+    neutralSinceMs_ = 0;
+}
+
+bool BrushRadioSafetyGate::isInhibited() const {
+    return inhibited_;
+}

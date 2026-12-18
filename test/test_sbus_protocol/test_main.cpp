@@ -79,6 +79,21 @@ void test_convert_sbus_channel_8_to_speed_limit_scale() {
     TEST_ASSERT_FALSE(sbusChannelToPulseUs(1801, pulseUs));
 }
 
+void test_sbus_frame_loss_monitor_filters_single_and_double_lost_frames() {
+    SbusFrameLossMonitor monitor;
+    monitor.update(true);
+    TEST_ASSERT_FALSE(monitor.isPersistent());
+    monitor.update(true);
+    TEST_ASSERT_FALSE(monitor.isPersistent());
+    monitor.update(true);
+    TEST_ASSERT_TRUE(monitor.isPersistent());
+
+    monitor.update(false);
+    TEST_ASSERT_FALSE(monitor.isPersistent());
+    monitor.update(true);
+    TEST_ASSERT_FALSE(monitor.isPersistent());
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -88,5 +103,6 @@ int main(int, char**) {
     RUN_TEST(test_decode_sbus_frame_lost_and_failsafe_flags);
     RUN_TEST(test_reject_invalid_sbus_header_and_footer);
     RUN_TEST(test_convert_sbus_channel_8_to_speed_limit_scale);
+    RUN_TEST(test_sbus_frame_loss_monitor_filters_single_and_double_lost_frames);
     return UNITY_END();
 }

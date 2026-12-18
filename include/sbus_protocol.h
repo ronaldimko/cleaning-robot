@@ -5,6 +5,34 @@
 // Microzone MC8RE-V2: 25-byte SBUS frame, 16 channels × 11 bits.
 constexpr uint8_t SBUS_FRAME_LENGTH = 25;
 
+// Isolated frame-loss bits can occur during normal RF operation. Three
+// consecutive SBUS frames carrying the flag are treated as sustained loss.
+constexpr uint8_t SBUS_FRAME_LOSS_CONFIRM_FRAMES = 3U;
+
+class SbusFrameLossMonitor {
+public:
+    void update(bool frameLost) {
+        if (!frameLost) {
+            consecutiveLostFrames_ = 0;
+            return;
+        }
+        if (consecutiveLostFrames_ < SBUS_FRAME_LOSS_CONFIRM_FRAMES) {
+            ++consecutiveLostFrames_;
+        }
+    }
+
+    bool isPersistent() const {
+        return consecutiveLostFrames_ >= SBUS_FRAME_LOSS_CONFIRM_FRAMES;
+    }
+
+    void reset() {
+        consecutiveLostFrames_ = 0;
+    }
+
+private:
+    uint8_t consecutiveLostFrames_ = 0;
+};
+
 struct SbusDecodedFrame {
     uint16_t channels[16];
     uint8_t flags;

@@ -155,6 +155,7 @@ void RadioInput::begin() {
     sbusHasFrame_ = false;
     sbusFailsafe_ = true;
     sbusFrameLost_ = true;
+    sbusFrameLossMonitor_.reset();
 
     begun_ = true;
 }
@@ -204,6 +205,7 @@ void RadioInput::pollSbus() {
             sbusChannel8Raw_ = decoded.channels[7];
             sbusFailsafe_ = decoded.failsafe;
             sbusFrameLost_ = decoded.frameLost;
+            sbusFrameLossMonitor_.update(decoded.frameLost);
             sbusLastFrameTimeUs_ = nowUs;
             sbusHasFrame_ = true;
         }
@@ -280,6 +282,8 @@ RadioSnapshot RadioInput::read() {
         (nowUs - sbusLastFrameTimeUs_ <= Config::RADIO_SIGNAL_TIMEOUT_MS * 1000UL);
     snapshot.sbusFailsafe = freshSbusFrame && sbusFailsafe_;
     snapshot.sbusFrameLost = freshSbusFrame && sbusFrameLost_;
+    snapshot.sbusPersistentFrameLoss =
+        freshSbusFrame && sbusFrameLossMonitor_.isPersistent();
 
     // CH7 передаётся на ServoOutput и веб-диагностику; CH8 ограничивает напряжение DAC гусениц.
     snapshot.allChannelsValid = snapshot.calibrationInputsValid();

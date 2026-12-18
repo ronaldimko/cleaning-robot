@@ -37,6 +37,8 @@ struct RadioSnapshot {
     bool sbusFailsafe = false;
     // True while the latest fresh SBUS frame reports one or more lost frames.
     bool sbusFrameLost = false;
+    // True after three consecutive fresh SBUS frames report frame loss.
+    bool sbusPersistentFrameLoss = false;
     // CH3 PWM equals the receiver fixed failsafe value (900 us).
     bool ch3ReceiverFailsafe = false;
     // Fresh CH3 PWM outside its permitted normal command band.
@@ -71,6 +73,7 @@ private:
     bool sbusRxInverted_ = true;
     bool sbusFailsafe_ = true;
     bool sbusFrameLost_ = true;
+    SbusFrameLossMonitor sbusFrameLossMonitor_;
 
     void pollSbus();
 };
