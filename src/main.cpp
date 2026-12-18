@@ -363,7 +363,15 @@ bool captureNeutralCenters(char* errorMessage, size_t errorMessageSize) {
         const RadioSnapshot snapshot = radioInput.read();
 
         // CH7 (PWM) и CH8 (SBUS) не входят в эту проверку: они только измеряются.
-        if (!snapshot.calibrationInputsValid()) {
+        if (snapshot.ch3ReceiverFailsafe) {
+        snprintf(errorMessage, errorMessageSize,
+                 "Приёмник в Fail-safe: физический CH3=%u мкс (ожидается около 900 мкс). Центр не измерен.",
+                 static_cast<unsigned int>(snapshot.ch3.pulseUs));
+        terminal.println(errorMessage);
+        return false;
+    }
+
+    if (!snapshot.calibrationInputsValid()) {
             const RadioChannelReading* readings[4] = {
                 &snapshot.ch1, &snapshot.ch2, &snapshot.ch3, &snapshot.ch4
             };
@@ -451,6 +459,9 @@ bool initializeDirectOutputs() {
     // Сразу выставляем нулевой уровень на встроенных ЦАП и выключаем щётку.
     dacWrite(Pins::TRACK_LEFT_DAC, 0);
     dacWrite(Pins::TRACK_RIGHT_DAC, 0);
+    // Keep the brush-enable line pulled down during GPIO setup, then drive LOW.
+    pinMode(Pins::BRUSH_ENABLE, INPUT_PULLDOWN);
+    digitalWrite(Pins::BRUSH_ENABLE, LOW);
     pinMode(Pins::BRUSH_ENABLE, OUTPUT);
     digitalWrite(Pins::BRUSH_ENABLE, LOW);
 
@@ -913,6 +924,8 @@ void printDiagnostics(const RadioSnapshot& snapshot,
     terminal.print(snapshot.sbusFailsafe ? "YES" : "NO");
     terminal.print(" | SBUS_FRAME_LOST=");
     terminal.print(snapshot.sbusFrameLost ? "YES" : "NO");
+    terminal.print(" | CH3_PWM_FAILSAFE=");
+    terminal.print(snapshot.ch3ReceiverFailsafe ? "YES" : "NO");
     terminal.print(" | SAFETY=");
 
     switch (safety.state) {
